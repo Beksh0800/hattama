@@ -1,0 +1,21 @@
+node_modules/
+web/dist/
+functions/lib/
+*.log
+.env
+.env.local
+functions/.secret.local
+functions/.env.local
+.firebase/
+test-results/
+playwright-report/
+
+# Код предыдущей версии и остатки от неё в корне
+_archive_v0/
+/src/
+/public/
+/scripts/
+/node_modules/
+
+# Материалы заказчика — только локально
+docs/

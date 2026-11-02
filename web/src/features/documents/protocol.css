@@ -1,0 +1,131 @@
+/* Печатная форма протокола: A4, без меню */
+
+.protocol-page {
+  min-height: 100dvh;
+  background: var(--bg-primary);
+  padding: 16px;
+}
+
+.protocol-toolbar {
+  max-width: 820px;
+  margin: 0 auto 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.protocol-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.protocol-sheet {
+  max-width: 820px;
+  margin: 0 auto;
+  background: #fff;
+  color: #111;
+  padding: 40px 48px;
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  font-family: 'Times New Roman', Cambria, serif;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.protocol-sheet h1 {
+  font-family: inherit;
+  font-size: 19px;
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.protocol-sheet h2 {
+  font-family: inherit;
+  font-size: 15px;
+  margin: 20px 0 8px;
+}
+
+.protocol-sub {
+  text-align: center;
+  font-size: 12px;
+  color: #555;
+  margin-bottom: 16px;
+}
+
+.ptable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ptable th,
+.ptable td {
+  border: 1px solid #999;
+  padding: 6px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.ptable thead th {
+  background: #f0f0f0;
+}
+
+.ptable tbody th {
+  width: 30%;
+  font-weight: 600;
+}
+
+.ptable-narrow {
+  max-width: 480px;
+}
+
+.protocol-memo {
+  margin-top: 16px;
+  font-size: 12px;
+  color: #444;
+}
+
+.protocol-text {
+  margin-top: 24px;
+  break-before: page;
+}
+
+.doc-print {
+  white-space: pre-wrap;
+  font-size: 15px;
+}
+
+@media (max-width: 640px) {
+  .protocol-page {
+    padding: 8px;
+  }
+
+  .protocol-sheet {
+    padding: 18px 14px;
+    overflow-x: auto;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 18mm 15mm;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .protocol-page {
+    padding: 0;
+    background: #fff;
+  }
+
+  .protocol-sheet {
+    box-shadow: none;
+    padding: 0;
+    max-width: none;
+  }
+}

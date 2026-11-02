@@ -1,0 +1,174 @@
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  flex-wrap: wrap;
+}
+
+.page-header-text h1 {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.page-header-text p {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.page-header-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.page-message {
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.page-message-error {
+  color: var(--color-error);
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4) 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.pagination-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--border-radius-md);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+}
+
+.pagination-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Таблица-список: на телефоне строки становятся карточками ---------- */
+.data-list {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.data-list th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.data-list td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+
+.data-list tr:last-child td {
+  border-bottom: none;
+}
+
+.data-list-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.data-list-link {
+  color: var(--text-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.data-list-link:hover {
+  color: var(--accent-primary);
+}
+
+.data-list-muted {
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 640px) {
+  .data-list thead {
+    display: none;
+  }
+
+  .data-list tr {
+    display: block;
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .data-list tr:last-child {
+    border-bottom: none;
+  }
+
+  .data-list td {
+    display: block;
+    padding: 2px 0;
+    border: none;
+  }
+
+  /* Заголовков таблицы на телефоне нет — подпись из data-label перед значением (число учеников и т.п.) */
+  .data-list td[data-label]::before {
+    content: attr(data-label) ": ";
+  }
+
+  .data-list-actions {
+    text-align: left;
+    padding-top: var(--space-2) !important;
+  }
+}
+
+/* Ссылка «назад к списку» над заголовком карточки */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.back-link:hover {
+  color: var(--accent-primary);
+}
+
+/* Пояснение под заголовком (например, «класс в архиве — только просмотр») */
+.page-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  border-radius: var(--border-radius-md);
+  background: var(--accent-primary-light);
+  font-size: 0.875rem;
+}
+
+.page-note svg {
+  flex-shrink: 0;
+}

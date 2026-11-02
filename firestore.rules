@@ -1,0 +1,93 @@
+rules_version = '2';
+
+// Одна школа, доверенные сотрудники. Роль — в custom claims (ставит Cloud Function).
+// Статус, номер, автор, итог независимой проверки и решение директора клиент менять не может:
+// это делает функция changeStatus по правилам из shared/document.ts.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staff() {
+      return request.auth != null && request.auth.token.role in ['director', 'preparer', 'reviewer'];
+    }
+    function director() {
+      return staff() && request.auth.token.role == 'director';
+    }
+    function str(v, max) {
+      return v is string && v.size() <= max;
+    }
+    function minutesOk(m) {
+      return m is list && m.size() == 5;
+    }
+    function briefOk(b) {
+      return b is map && b.keys().hasOnly(['purpose', 'audience', 'facts', 'structure', 'deadline'])
+        && str(b.purpose, 2000) && str(b.audience, 1000) && str(b.facts, 4000) && str(b.structure, 2000) && str(b.deadline, 500);
+    }
+    function workOk(d) {
+      return str(d.title, 200) && d.title.size() > 0
+        && d.type in ['order', 'letter', 'notice', 'agenda']
+        && d.risk in ['green', 'yellow', 'red']
+        && d.mode in ['traditional', 'protocol']
+        && (d.qCode == null || (d.qCode is string && d.qCode.matches('Q[0-9]{2}')))
+        && d.dataConfirmed is bool
+        && briefOk(d.brief)
+        && str(d.text, 20000)
+        && d.filters is list && d.filters.size() == 6
+        && d.issues is list && d.issues.size() <= 100
+        && minutesOk(d.minutes)
+        && str(d.updatedAt, 40);
+    }
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    match /documents/{docId} {
+      allow read: if staff();
+      // Создаёт только функция createDocument (сквозной номер); удалять нельзя — журнал должен сохраниться
+      allow create, delete: if false;
+      // Рабочие поля — пока документ в работе
+      allow update: if staff()
+        && resource.data.status in ['draft', 'checking']
+        && changed().hasOnly(['title', 'type', 'risk', 'mode', 'qCode', 'dataConfirmed', 'brief', 'text', 'filters', 'issues', 'minutes', 'updatedAt'])
+        && workOk(request.resource.data);
+      // Хронометраж можно дописать и после решения (этап «бекітуге дайындау»)
+      allow update: if staff()
+        && changed().hasOnly(['minutes', 'updatedAt'])
+        && minutesOk(request.resource.data.minutes);
+
+      // Журнал действий: только добавление, от своего имени и со своей ролью
+      match /events/{eventId} {
+        allow read: if staff();
+        allow create: if staff()
+          && request.resource.data.keys().hasOnly(['at', 'uid', 'name', 'role', 'action', 'detail'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == request.auth.token.role
+          && str(request.resource.data.action, 40);
+        allow update, delete: if false;
+      }
+    }
+
+    // Ручные замеры для 40 пар (если документ готовили вне программы)
+    match /measurements/{id} {
+      allow read: if staff();
+      allow create: if staff()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.keys().hasOnly(['qCode', 'type', 'mode', 'minutes', 'counts', 'note', 'createdBy', 'createdAt'])
+        && request.resource.data.qCode.matches('Q[0-9]{2}')
+        && request.resource.data.type in ['order', 'letter', 'notice', 'agenda']
+        && request.resource.data.mode in ['traditional', 'protocol']
+        && minutesOk(request.resource.data.minutes)
+        && str(request.resource.data.note, 500);
+      allow update: if false;
+      allow delete: if director() || resource.data.createdBy == request.auth.uid;
+    }
+
+    // Журнал вызовов ИИ пишет только сервер; директор видит расход
+    match /aiRuns/{id} {
+      allow read: if director();
+      allow write: if false;
+    }
+
+    match /meta/{id} {
+      allow read, write: if false;
+    }
+  }
+}

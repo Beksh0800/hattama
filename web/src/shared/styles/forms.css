@@ -1,0 +1,123 @@
+/* ========================================
+   Формы (из MVP): поле, подпись, ошибка, пароль с «глазом»
+   ======================================== */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.form-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.form-input {
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color-input);
+  border-radius: var(--border-radius-md);
+  font-size: 0.875rem;
+  color: var(--text-primary);
+  transition: all var(--transition-fast);
+  width: 100%;
+}
+
+.form-input:focus {
+  border-color: var(--border-color-focus);
+  background: var(--bg-input-focus);
+  box-shadow: 0 0 0 3px rgba(108, 92, 231, 0.1);
+}
+
+.form-input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.form-input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.form-hint {
+  color: var(--text-tertiary);
+  font-size: 0.75rem;
+}
+
+.form-field-error {
+  color: var(--color-error);
+  font-size: 0.75rem;
+}
+
+.form-error {
+  padding: 10px 12px;
+  color: var(--color-error-text);
+  background: var(--color-error-bg);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  border-radius: var(--border-radius-md);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.form-success {
+  padding: 10px 12px;
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+  border-radius: var(--border-radius-md);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.password-input-wrap {
+  position: relative;
+}
+
+.password-input-wrap .form-input {
+  padding-right: 48px;
+}
+
+.password-visibility {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transform: translateY(-50%);
+  border-radius: var(--border-radius-sm);
+}
+
+.password-visibility:hover {
+  color: var(--accent-primary);
+  background: var(--accent-primary-light);
+}
+
+/* Два коротких поля рядом (номер и буква класса, срок и попытки) */
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  /* Длинная подпись переносится — поля всё равно на одной линии */
+  align-items: end;
+}
+
+/* Группа полей без рамки — чтобы разом сделать их только для чтения (disabled) */
+.form-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

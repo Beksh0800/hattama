@@ -1,0 +1,52 @@
+.decision {
+  border-radius: var(--border-radius-xl);
+  padding: 16px 18px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.decision p {
+  margin: 0;
+}
+
+.decision-adopt { background: #e6f6ed; border-color: #bfe5cf; }
+.decision-revise { background: #fff6e5; border-color: #f3d9a4; }
+.decision-stop,
+.decision-incident { background: #fdecec; border-color: #f2c2c2; }
+
+.forecast {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: #e2a33b;
+  background: #fffcf5;
+}
+
+.scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.scenarios > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  font-size: 13px;
+}
+
+.scenarios strong {
+  font-size: 16px;
+}
+
+.manual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
