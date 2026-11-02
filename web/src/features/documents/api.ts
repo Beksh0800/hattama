@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { addDoc, collection, doc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, doc, limit, onSnapshot, orderBy, query, updateDoc } from 'firebase/firestore';
 import type { Action, Counts, DocData, DocType, Mode, Risk } from '@shared/document';
 import type { Measurement } from '@shared/kpi';
 import { callable, db } from '../../firebase';
@@ -66,6 +66,11 @@ export type WorkPatch = Partial<Pick<DocData, 'title' | 'type' | 'risk' | 'mode'
 
 export async function saveWork(id: string, patch: WorkPatch) {
   await updateDoc(doc(db, 'documents', id), { ...patch, updatedAt: new Date().toISOString() });
+}
+
+// Правка текста: автор попадает в writers и потом не может быть независимым проверяющим (firestore.rules → writersOk)
+export async function saveText(id: string, uid: string, patch: Pick<DocData, 'text' | 'filters'>) {
+  await updateDoc(doc(db, 'documents', id), { ...patch, writers: arrayUnion(uid), updatedAt: new Date().toISOString() });
 }
 
 export async function addEvent(id: string, user: User, action: string, detail: Record<string, unknown> = {}) {

@@ -25,6 +25,9 @@ export function buildProtocol(doc: Doc, events: DocEvent[], t: TFunction): Proto
   const aiAt = events.find((e) => e.action === 'aiDraft')?.at;
   const reviewers = uniq([...doc.filters.map((f) => f.byName ?? ''), ...by('recheck')]);
   const deciders = uniq([...by('approve'), ...by('stop'), ...by('return')]);
+  // Бастамашы — кто создал документ и задал бриф; дайындаушы — кто писал текст (сам или через ЖИ)
+  const initiators = uniq([doc.createdByName, ...by('briefSaved')]);
+  const preparers = uniq([...by('textEdit'), ...by('aiDraft')]);
 
   const decision =
     doc.status === 'approved'
@@ -54,7 +57,7 @@ export function buildProtocol(doc: Doc, events: DocEvent[], t: TFunction): Proto
       { field: t('protocol.decision'), value: `${decision}${doc.decisionNote ? ` — ${doc.decisionNote}` : ''}` },
       {
         field: t('protocol.responsible'),
-        value: t('protocol.responsibleText', { prep: doc.createdByName, rev: reviewers.join(', ') || '—', dir: deciders.join(', ') || '—' }),
+        value: t('protocol.responsibleText', { init: initiators.join(', '), prep: preparers.join(', ') || doc.createdByName, rev: reviewers.join(', ') || '—', dir: deciders.join(', ') || '—' }),
       },
     ],
     filters: FILTER_CODES.map((code, i) => {

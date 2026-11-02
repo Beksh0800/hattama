@@ -7,7 +7,7 @@
 // Замеры помечены «ДЕМО» в примечании; документы — в журнале событием от демо-сотрудников.
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInWithEmailAndPassword, updatePassword, type Auth } from 'firebase/auth';
-import { addDoc, collection, connectFirestoreEmulator, doc, getDocs, getFirestore, limit, query, updateDoc, where, type Firestore } from 'firebase/firestore';
+import { addDoc, arrayUnion, collection, connectFirestoreEmulator, doc, getDocs, getFirestore, limit, query, updateDoc, where, type Firestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from 'firebase/functions';
 import {
   FILTER_CODES,
@@ -144,7 +144,7 @@ async function createDoc(team: Team, seed: DocSeed, author: Session, checker: Se
       console.warn(`  ! ЖИ: ${seed.title}: ${(err as Error).message}`);
     }
   }
-  await work(author, id, { text: seed.text, filters: FILTER_CODES.map(() => blankFilter()) });
+  await updateDoc(doc(author.db, 'documents', id), { text: seed.text, filters: FILTER_CODES.map(() => blankFilter()), writers: arrayUnion(author.uid), updatedAt: now() });
   await event(author, id, 'textEdit', { chars: seed.text.length });
   await call(author, 'changeStatus', { docId: id, action: 'startCheck' });
 

@@ -298,6 +298,15 @@
   font-weight: 600;
 }
 
+.decision-draft {
+  margin: 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--border-color);
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  line-height: 1.6;
+}
+
 @media (max-width: 640px) {
   .panel {
     padding: 14px;
@@ -306,4 +315,34 @@
   .toolbar .form-input {
     flex: 1 1 140px;
   }
+}
+
+/* Соқыр сараптама */
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.blind-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+.blind-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 40vh;
+  overflow-y: auto;
 }

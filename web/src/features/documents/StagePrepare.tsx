@@ -8,7 +8,7 @@ import Button from '../../shared/ui/Button';
 import Modal from '../../shared/ui/Modal';
 import { useToast } from '../../shared/contexts/ToastContext';
 import type { User } from '../auth/AuthContext';
-import { addEvent, changeStatus, errorDetails, errorKey, generateDraft, saveWork, type Doc } from './api';
+import { addEvent, changeStatus, errorDetails, errorKey, generateDraft, saveText, saveWork, type Doc } from './api';
 import { Q_CODES } from './labels';
 
 export interface StageProps {
@@ -268,7 +268,7 @@ export function TextEditor({ doc, user, editable }: StageProps) {
   const save = () =>
     saver.run(async () => {
       const revised = reviseText(doc, text);
-      await saveWork(doc.id, { text: revised.text, filters: revised.filters });
+      await saveText(doc.id, user.uid, { text: revised.text, filters: revised.filters });
       await addEvent(doc.id, user, 'textEdit', { chars: text.length });
     }, t('common.saved'));
 

@@ -17,6 +17,7 @@ import {
   ROLES,
   transition as applyTransition,
   type Action,
+  type Counts,
   type DocData,
   type DocType,
   type Mode,
@@ -102,6 +103,7 @@ export const createDocument = onCall(async (req) => {
       finalCounts: null,
       createdBy: who.uid,
       createdByName: who.name,
+      writers: [],
       recheckBy: null,
       decidedBy: null,
       decisionNote: '',
@@ -155,6 +157,7 @@ function almatyDayStart(): string {
 
 export const generateDraft = onCall({ secrets: [OPENROUTER_API_KEY], timeoutSeconds: 90 }, async (req) => {
   const who = caller(req);
+  if (who.role === 'initiator') throw new HttpsError('permission-denied', 'forbiddenRole');
   const data = (req.data ?? {}) as Record<string, unknown>;
   const ref = docRef(data.docId);
   const snap = await ref.get();
@@ -196,7 +199,7 @@ export const generateDraft = onCall({ secrets: [OPENROUTER_API_KEY], timeoutSeco
       const fresh = await tx.get(ref);
       if (!EDITABLE_STATUSES.includes((fresh.data() as DocData).status)) throw new HttpsError('failed-precondition', 'notEditable');
       // Новый текст — проверки F1–F6 начинаются заново
-      tx.update(ref, { text: result.content, aiUsed: true, filters: freshFilters(), updatedAt: new Date().toISOString() });
+      tx.update(ref, { text: result.content, aiUsed: true, filters: freshFilters(), writers: FieldValue.arrayUnion(who.uid), updatedAt: new Date().toISOString() });
       tx.create(db.collection('aiRuns').doc(), { ...run, ok: true, model: result.model, ms, usage: result.usage });
       addEvent(tx, ref, who, 'aiDraft', { model: result.model, promptVersion: PROMPT_VERSION, ms });
     });
@@ -307,4 +310,96 @@ export const bootstrapDirector = onCall({ secrets: [BOOTSTRAP_CODE] }, async (re
     await flag.delete();
     throw err;
   }
+});
+
+// ——— Екі сарапшының соқыр бағасы (материал 01, §9; §12 «Бір жақты баға») ———
+// Сарапшы көреді тек кодты, түрді және мәтінді: режим, автор, тарих — blindKeys-те, оны тек директор оқиды.
+
+const isCounts = (c: unknown): c is Counts =>
+  !!c && typeof c === 'object' && (['C', 'M', 'm'] as const).every((k) => Number.isInteger((c as Record<string, unknown>)[k]) && ((c as Record<string, number>)[k] ?? -1) >= 0 && ((c as Record<string, number>)[k] ?? 0) <= 99);
+
+function blindCode(): string {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  return `K-${Array.from({ length: 4 }, () => alphabet[randomInt(alphabet.length)]).join('')}`;
+}
+
+export const createBlindReview = onCall(async (req) => {
+  const director = requireDirector(req);
+  const data = (req.data ?? {}) as Record<string, unknown>;
+  const docIds = Array.isArray(data.docIds) ? [...new Set(data.docIds.map(String))] : [];
+  const experts = Array.isArray(data.experts) ? data.experts.map(String) : [];
+  if (!docIds.length || docIds.length > 80) throw new HttpsError('invalid-argument', 'badSelection');
+  if (experts.length !== 2 || experts[0] === experts[1]) throw new HttpsError('invalid-argument', 'twoExperts');
+  const expertUsers = await Promise.all(experts.map((uid) => getAuth().getUser(uid)));
+  if (expertUsers.some((u) => u.disabled || !['reviewer', 'director'].includes(u.customClaims?.role as string))) throw new HttpsError('invalid-argument', 'twoExperts');
+  const expertNames = expertUsers.map((u) => u.displayName ?? u.email ?? '');
+
+  // Уже закодированные документы второй раз не кодируем
+  const existing = new Set((await db.collection('blindKeys').get()).docs.map((d) => d.data().docId as string));
+  const usedCodes = new Set((await db.collection('blind').get()).docs.map((d) => d.data().code as string));
+  let created = 0;
+  for (const id of docIds) {
+    if (existing.has(id)) continue;
+    const snap = await docRef(id).get();
+    if (!snap.exists) continue;
+    const doc = snap.data() as DocData;
+    if (!['ready', 'approved'].includes(doc.status) || !doc.text.trim()) continue;
+    let code = blindCode();
+    while (usedCodes.has(code)) code = blindCode();
+    usedCodes.add(code);
+    const ref = db.collection('blind').doc();
+    const now = new Date().toISOString();
+    const batch = db.batch();
+    batch.create(ref, { code, type: doc.type, text: doc.text, experts, expertNames, submitted: [], status: 'open', final: null, resolvedBy: null, note: '', createdAt: now, createdBy: director.uid });
+    batch.create(db.collection('blindKeys').doc(ref.id), { docId: id, docCode: doc.code, mode: doc.mode, qCode: doc.qCode, recheckCounts: doc.finalCounts });
+    await batch.commit();
+    created++;
+  }
+  return { created };
+});
+
+export const submitBlindScore = onCall(async (req) => {
+  const who = caller(req);
+  const data = (req.data ?? {}) as Record<string, unknown>;
+  if (typeof data.blindId !== 'string' || !/^[\w-]{1,64}$/.test(data.blindId)) throw new HttpsError('invalid-argument', 'badId');
+  if (!isCounts(data.counts)) throw new HttpsError('invalid-argument', 'badCounts');
+  const counts = { C: data.counts.C, M: data.counts.M, m: data.counts.m };
+  const note = String(data.note ?? '').slice(0, 1000);
+  const ref = db.collection('blind').doc(data.blindId);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError('not-found', 'notFound');
+    const item = snap.data()!;
+    if (!(item.experts as string[]).includes(who.uid)) throw new HttpsError('permission-denied', 'notExpert');
+    if ((item.submitted as string[]).includes(who.uid)) throw new HttpsError('failed-precondition', 'alreadyScored');
+    const other = (item.experts as string[]).find((uid) => uid !== who.uid)!;
+    const otherSnap = await tx.get(ref.collection('scores').doc(other));
+    tx.create(ref.collection('scores').doc(who.uid), { ...counts, note, name: who.name, at: new Date().toISOString() });
+    const update: Record<string, unknown> = { submitted: FieldValue.arrayUnion(who.uid) };
+    if (otherSnap.exists) {
+      const o = otherSnap.data()!;
+      const agreed = o.C === counts.C && o.M === counts.M && o.m === counts.m;
+      update.status = agreed ? 'agreed' : 'disputed';
+      if (agreed) update.final = counts;
+    }
+    tx.update(ref, update);
+    return { status: (update.status as string | undefined) ?? 'open' };
+  });
+});
+
+// Келіспеушілік — үшінші талқылау: директор қорытынды бағаны бекітеді
+export const resolveBlind = onCall(async (req) => {
+  const director = requireDirector(req);
+  const data = (req.data ?? {}) as Record<string, unknown>;
+  if (typeof data.blindId !== 'string' || !/^[\w-]{1,64}$/.test(data.blindId)) throw new HttpsError('invalid-argument', 'badId');
+  if (!isCounts(data.counts)) throw new HttpsError('invalid-argument', 'badCounts');
+  const ref = db.collection('blind').doc(data.blindId);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError('not-found', 'notFound');
+    if (snap.data()!.status !== 'disputed') throw new HttpsError('failed-precondition', 'wrongStatus');
+    const counts = data.counts as Counts;
+    tx.update(ref, { status: 'resolved', final: { C: counts.C, M: counts.M, m: counts.m }, resolvedBy: director.uid, note: String(data.note ?? '').slice(0, 1000) });
+  });
+  return { ok: true };
 });

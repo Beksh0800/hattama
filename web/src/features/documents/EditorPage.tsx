@@ -92,8 +92,11 @@ export default function EditorPage() {
   if (!doc || !user) return <PageMessage tone="error">{t('docs.notFound')}</PageMessage>;
 
   const stage = (STAGES as readonly string[]).includes(params.get('stage') ?? '') ? (params.get('stage') as Stage) : suggestedStage(doc);
-  const editable = EDITABLE_STATUSES.includes(doc.status);
+  // Бастамашы заполняет только этапы 0–1 и только в черновике (см. firestore.rules → initiatorOk)
+  const initiator = user.role === 'initiator';
+  const editable = EDITABLE_STATUSES.includes(doc.status) && (!initiator || doc.status === 'draft');
   const props = { doc, user, editable };
+  const workProps = { ...props, editable: editable && !initiator };
 
   return (
     <div className="page editor">
@@ -143,10 +146,10 @@ export default function EditorPage() {
         <div className="editor-main">
           {stage === 'limit' && <StageLimit key={doc.id} {...props} />}
           {stage === 'brief' && <StageBrief {...props} />}
-          {stage === 'draft' && <StageDraft {...props} />}
-          {stage === 'filters' && <StageFilters {...props} />}
-          {stage === 'fixes' && <StageFixes {...props} />}
-          {stage === 'decision' && <StageDecision {...props} />}
+          {stage === 'draft' && <StageDraft {...workProps} />}
+          {stage === 'filters' && <StageFilters {...workProps} />}
+          {stage === 'fixes' && <StageFixes {...workProps} />}
+          {stage === 'decision' && <StageDecision {...workProps} />}
           {stage === 'time' && <StageTime {...props} />}
         </div>
         <Journal docId={doc.id} />

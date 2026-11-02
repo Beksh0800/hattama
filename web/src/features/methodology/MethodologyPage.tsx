@@ -1,6 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { FILTER_CODES, SEVERITIES } from '@shared/document';
+import { Copy } from 'lucide-react';
+import Button from '../../shared/ui/Button';
 import { PageHeader } from '../../shared/ui/Page';
+import { useToast } from '../../shared/contexts/ToastContext';
 import '../documents/editor.css';
 
 const STAGES = ['limit', 'brief', 'draft', 'filters', 'fixes', 'decision', 'time'] as const;
@@ -9,6 +12,15 @@ const RISKS = ['green', 'yellow', 'red'] as const;
 // Методика из материалов 01–02 — справочник внутри программы
 export default function MethodologyPage() {
   const { t } = useTranslation();
+  const toast = useToast();
+  const copyDecision = async () => {
+    try {
+      await navigator.clipboard.writeText(t('method.decisionText'));
+      toast.success(t('common.copied'));
+    } catch {
+      toast.error(t('errors.generic'));
+    }
+  };
   return (
     <div className="page">
       <PageHeader title={t('method.title')} subtitle={t('method.subtitle')} />
@@ -76,6 +88,17 @@ export default function MethodologyPage() {
         <p>{t('method.rolesText')}</p>
         <h2 className="panel-h2">{t('method.lawTitle')}</h2>
         <p className="text-sm">{t('method.law')}</p>
+      </section>
+
+      <section className="panel">
+        <h2>{t('method.decisionTitle')}</h2>
+        <blockquote className="decision-draft">{t('method.decisionText')}</blockquote>
+        <p className="muted text-sm">{t('method.decisionNote')}</p>
+        <div>
+          <Button variant="outline" icon={<Copy size={16} />} onClick={() => void copyDecision()}>
+            {t('common.copy')}
+          </Button>
+        </div>
       </section>
     </div>
   );

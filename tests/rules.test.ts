@@ -45,6 +45,10 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'documents/d1'), base);
     await setDoc(doc(ctx.firestore(), 'documents/ready'), { ...base, status: 'ready' });
+    await setDoc(doc(ctx.firestore(), 'documents/draft'), { ...base, status: 'draft', writers: ['prep'] });
+    await setDoc(doc(ctx.firestore(), 'blind/b1'), { code: 'K-AAAA', type: 'notice', text: 'т', experts: ['rev', 'rev2'], submitted: [] });
+    await setDoc(doc(ctx.firestore(), 'blind/b1/scores/rev2'), { C: 0, M: 1, m: 0 });
+    await setDoc(doc(ctx.firestore(), 'blindKeys/b1'), { docId: 'd1', mode: 'protocol' });
     await setDoc(doc(ctx.firestore(), 'documents/d1/events/e1'), { at: '', uid: 'prep', name: '', role: 'preparer', action: 'created', detail: {} });
   });
 });
@@ -64,7 +68,22 @@ describe('доступ', () => {
 
 describe('документ', () => {
   it('рабочие поля в работе менять можно', async () => {
-    await assertSucceeds(updateDoc(doc(as('prep', 'preparer'), 'documents/d1'), { text: 'жаңа', updatedAt: 'x' }));
+    await assertSucceeds(updateDoc(doc(as('prep', 'preparer'), 'documents/d1'), { text: 'жаңа', writers: ['prep'], updatedAt: 'x' }));
+  });
+
+  it('кто меняет текст, записывается в авторы; вычеркнуть автора нельзя', async () => {
+    const db = as('rev', 'reviewer');
+    await assertFails(updateDoc(doc(db, 'documents/draft'), { text: 'жаңа', updatedAt: 'x' }));
+    await assertFails(updateDoc(doc(db, 'documents/draft'), { text: 'жаңа', writers: ['rev'], updatedAt: 'x' }));
+    await assertSucceeds(updateDoc(doc(db, 'documents/draft'), { text: 'жаңа', writers: ['prep', 'rev'], updatedAt: 'x' }));
+    await assertFails(updateDoc(doc(db, 'documents/draft'), { writers: [], updatedAt: 'x' }));
+  });
+
+  it('бастамашы: только этапы 0–1 и только в черновике', async () => {
+    const db = as('ini', 'initiator');
+    await assertSucceeds(updateDoc(doc(db, 'documents/draft'), { brief: { ...base.brief, purpose: 'жаңа мақсат' }, updatedAt: 'x' }));
+    await assertFails(updateDoc(doc(db, 'documents/draft'), { text: 'мәтін', writers: ['prep', 'ini'], updatedAt: 'x' }));
+    await assertFails(updateDoc(doc(db, 'documents/d1'), { brief: { ...base.brief, purpose: 'жаңа' }, updatedAt: 'x' }));
   });
 
   it('статус, итог проверки и автора менять нельзя — даже директору', async () => {
@@ -79,6 +98,15 @@ describe('документ', () => {
     const db = as('prep', 'preparer');
     await assertFails(updateDoc(doc(db, 'documents/ready'), { text: 'басқа' }));
     await assertSucceeds(updateDoc(doc(db, 'documents/ready'), { minutes: [5, 10, 8, 4, 2], updatedAt: 'x' }));
+  });
+
+  it('F1–F6 можно отметить только от своего имени (иначе обходится независимая проверка)', async () => {
+    const db = as('rev', 'reviewer');
+    const mark = (by: string | null) => ({ result: by ? 'pass' : null, note: by ? 'тексерілді' : '', by, byName: 'R', at: 'x', textHash: by ? 'h' : null });
+    await assertSucceeds(updateDoc(doc(db, 'documents/d1'), { filters: [mark('rev'), {}, {}, {}, {}, {}], updatedAt: 'x' }));
+    await assertFails(updateDoc(doc(db, 'documents/d1'), { filters: [mark('rev'), mark('someoneElse'), {}, {}, {}, {}], updatedAt: 'x' }));
+    // Сброс проверок (новый текст) разрешён любому
+    await assertSucceeds(updateDoc(doc(db, 'documents/d1'), { filters: [mark(null), mark(null), mark(null), mark(null), mark(null), mark(null)], updatedAt: 'x' }));
   });
 
   it('некорректные значения отклоняются', async () => {
@@ -98,6 +126,19 @@ describe('журнал', () => {
     await assertFails(addDoc(events, { at: 'x', uid: 'rev', name: 'R', role: 'director', action: 'filter', detail: {} }));
     await assertFails(updateDoc(doc(as('prep', 'preparer'), 'documents/d1/events/e1'), { action: 'x' }));
     await assertFails(deleteDoc(doc(as('dir', 'director'), 'documents/d1/events/e1')));
+  });
+});
+
+describe('соқыр сараптама', () => {
+  it('сарапшы видит только свой текст и свою оценку; кілт — только директор; писать — никто', async () => {
+    await assertSucceeds(getDoc(doc(as('rev', 'reviewer'), 'blind/b1')));
+    await assertFails(getDoc(doc(as('other', 'reviewer'), 'blind/b1')));
+    await assertFails(getDoc(doc(as('rev', 'reviewer'), 'blind/b1/scores/rev2')));
+    await assertSucceeds(getDoc(doc(as('rev2', 'reviewer'), 'blind/b1/scores/rev2')));
+    await assertFails(getDoc(doc(as('rev', 'reviewer'), 'blindKeys/b1')));
+    await assertSucceeds(getDoc(doc(as('dir', 'director'), 'blindKeys/b1')));
+    await assertFails(setDoc(doc(as('rev', 'reviewer'), 'blind/b1/scores/rev'), { C: 0, M: 0, m: 0 }));
+    await assertFails(updateDoc(doc(as('dir', 'director'), 'blind/b1'), { status: 'agreed' }));
   });
 });
 

@@ -10,6 +10,8 @@ export interface Measurement {
   counts: Counts | null;
   source: 'document' | 'manual';
   ref: string;
+  // Когда замер сделан (ISO) — для недельной панели
+  at?: string;
 }
 
 export interface Pair {
@@ -101,6 +103,59 @@ export function summarizeByType(pairs: Pair[]): Record<DocType, Summary> {
     DocType,
     Summary
   >;
+}
+
+// §3, этап 6: «апталық KPI панелі» — замеры по неделям (Пн–Вс по времени Алматы), отдельно по режимам
+export interface WeekMode {
+  // Документов с полным хронометражем
+  docs: number;
+  avg: number | null;
+  counts: Counts;
+  checked: number;
+}
+
+export interface WeekRow {
+  // Понедельник недели, YYYY-MM-DD
+  week: string;
+  traditional: WeekMode;
+  protocol: WeekMode;
+  savingPct: number | null;
+}
+
+export function weekStart(iso: string): string {
+  const d = new Date(Date.parse(iso) + 5 * 3600_000);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+export function weeklyKpi(measurements: Measurement[]): WeekRow[] {
+  const weeks = new Map<string, { traditional: number[]; protocol: number[]; counts: Record<Mode, Counts>; checked: Record<Mode, number> }>();
+  for (const m of measurements) {
+    if (!m.at) continue;
+    const key = weekStart(m.at);
+    const w = weeks.get(key) ?? { traditional: [], protocol: [], counts: { traditional: zero(), protocol: zero() }, checked: { traditional: 0, protocol: 0 } };
+    const total = totalMinutes(m.minutes);
+    if (total !== null) w[m.mode].push(total);
+    if (m.counts) {
+      w.counts[m.mode] = add(w.counts[m.mode], m.counts);
+      w.checked[m.mode]++;
+    }
+    weeks.set(key, w);
+  }
+  const mode = (minutes: number[], counts: Counts, checked: number): WeekMode => ({
+    docs: minutes.length,
+    avg: minutes.length ? round1(minutes.reduce((a, b) => a + b, 0) / minutes.length) : null,
+    counts,
+    checked,
+  });
+  return [...weeks.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([week, w]) => {
+      const traditional = mode(w.traditional, w.counts.traditional, w.checked.traditional);
+      const protocol = mode(w.protocol, w.counts.protocol, w.checked.protocol);
+      const savingPct = traditional.avg && protocol.avg !== null ? round1(((traditional.avg - protocol.avg) / traditional.avg) * 100) : null;
+      return { week, traditional, protocol, savingPct };
+    });
 }
 
 // §11: нәтижелерді шешімге айналдыру

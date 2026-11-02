@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { BarChart3, BookOpen, FileText, Home, Users } from 'lucide-react';
+import { BarChart3, BookOpen, FileText, Home, Scale, Users } from 'lucide-react';
 import type { Role } from '@shared/document';
 
 export interface NavItem {
@@ -17,8 +17,11 @@ const COMMON: NavItem[] = [
   { path: '/methodology', labelKey: 'nav.methodology', icon: BookOpen },
 ];
 
+const REVIEW: NavItem = { path: '/review', labelKey: 'nav.review', icon: Scale };
+
 export const NAVIGATION: Record<Role, NavItem[]> = {
-  director: [...COMMON, { path: '/users', labelKey: 'nav.users', icon: Users }],
+  director: [...COMMON.slice(0, 3), REVIEW, ...COMMON.slice(3), { path: '/users', labelKey: 'nav.users', icon: Users }],
+  initiator: COMMON,
   preparer: COMMON,
-  reviewer: COMMON,
+  reviewer: [...COMMON.slice(0, 3), REVIEW, ...COMMON.slice(3)],
 };

@@ -6,7 +6,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function staff() {
-      return request.auth != null && request.auth.token.role in ['director', 'preparer', 'reviewer'];
+      return request.auth != null && request.auth.token.role in ['director', 'initiator', 'preparer', 'reviewer'];
     }
     function director() {
       return staff() && request.auth.token.role == 'director';
@@ -35,6 +35,28 @@ service cloud.firestore {
         && minutesOk(d.minutes)
         && str(d.updatedAt, 40);
     }
+    // Отметку F1–F6 ставят только от своего имени (или сбрасывают): от поля by зависит независимость проверки
+    function filterOk(i) {
+      let f = request.resource.data.filters[i];
+      return f == resource.data.filters[i] || f.get('by', null) == null || f.get('by', null) == request.auth.uid;
+    }
+    function filtersOk() {
+      return filterOk(0) && filterOk(1) && filterOk(2) && filterOk(3) && filterOk(4) && filterOk(5);
+    }
+    // Кто менял текст — дописывается сам пишущий; удалить себя из списка нельзя
+    function writersOk() {
+      let before = resource.data.get('writers', []);
+      let after = request.resource.data.get('writers', []);
+      return request.resource.data.text == resource.data.text
+        ? after == before
+        : after is list && after.size() <= 50 && after.hasAll(before) && request.auth.uid in after;
+    }
+    // Бастамашы — только этапы 0–1 (санат, шектеу, бриф) и только в черновике
+    function initiatorOk() {
+      return request.auth.token.role != 'initiator'
+        || (resource.data.status == 'draft'
+          && changed().hasOnly(['title', 'type', 'risk', 'mode', 'qCode', 'dataConfirmed', 'brief', 'minutes', 'updatedAt']));
+    }
     function changed() {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
@@ -46,8 +68,11 @@ service cloud.firestore {
       // Рабочие поля — пока документ в работе
       allow update: if staff()
         && resource.data.status in ['draft', 'checking']
-        && changed().hasOnly(['title', 'type', 'risk', 'mode', 'qCode', 'dataConfirmed', 'brief', 'text', 'filters', 'issues', 'minutes', 'updatedAt'])
-        && workOk(request.resource.data);
+        && changed().hasOnly(['title', 'type', 'risk', 'mode', 'qCode', 'dataConfirmed', 'brief', 'text', 'filters', 'issues', 'minutes', 'writers', 'updatedAt'])
+        && workOk(request.resource.data)
+        && filtersOk()
+        && writersOk()
+        && initiatorOk();
       // Хронометраж можно дописать и после решения (этап «бекітуге дайындау»)
       allow update: if staff()
         && changed().hasOnly(['minutes', 'updatedAt'])
@@ -82,6 +107,21 @@ service cloud.firestore {
 
     // Журнал вызовов ИИ пишет только сервер; директор видит расход
     match /aiRuns/{id} {
+      allow read: if director();
+      allow write: if false;
+    }
+
+    // Соқыр сараптама: сарапшы көреді тек өзіне берілген кодты мәтінді және өз бағасын; кілт (режим, автор) — тек директорға.
+    // Барлық жазу — функциялар арқылы.
+    match /blind/{id} {
+      allow read: if director() || (staff() && request.auth.uid in resource.data.experts);
+      allow write: if false;
+      match /scores/{uid} {
+        allow read: if director() || (staff() && request.auth.uid == uid);
+        allow write: if false;
+      }
+    }
+    match /blindKeys/{id} {
       allow read: if director();
       allow write: if false;
     }

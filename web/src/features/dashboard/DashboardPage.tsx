@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ClipboardCheck, FilePen, Files, GraduationCap, Hourglass, Plus } from 'lucide-react';
 import Button from '../../shared/ui/Button';
 import { PageHeader, PageMessage } from '../../shared/ui/Page';
+import { briefIsFilled, isIndependent } from '@shared/document';
 import { useAuth, type User } from '../auth/AuthContext';
 import { useDocuments, type Doc } from '../documents/api';
 import { DocumentTable, useCreateSample } from '../documents/DocumentsPage';
@@ -13,8 +14,11 @@ const STAGE_KEYS = ['limit', 'brief', 'draft', 'filters', 'fixes', 'decision', '
 // Документы, где следующий шаг — за этим пользователем
 function myQueue(docs: Doc[], user: User): Doc[] {
   return docs.filter((d) => {
-    if (d.status === 'recheck') return user.role !== 'preparer' && d.createdBy !== user.uid && !d.filters.some((f) => f.by === user.uid);
+    if (d.status === 'recheck') return (user.role === 'reviewer' || user.role === 'director') && isIndependent(d, user.uid);
     if (d.status === 'ready') return user.role === 'director';
+    // Бастамашы: свои черновики, где ещё нет брифа; дайындаушы: свои + брифы бастамашы, ожидающие текста
+    if (user.role === 'initiator') return d.status === 'draft' && d.createdBy === user.uid && !briefIsFilled(d.brief);
+    if (d.status === 'draft' && user.role === 'preparer' && briefIsFilled(d.brief) && !d.text.trim()) return true;
     if (d.status === 'draft' || d.status === 'checking') return d.createdBy === user.uid || (d.status === 'checking' && user.role === 'reviewer');
     return false;
   });

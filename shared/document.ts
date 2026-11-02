@@ -1,8 +1,9 @@
 // Модель документа и правила методики «Жобалау → 6 сүзгі → түзету → бекіту» (материал 01, §3–5).
 // Этот файл используют и веб, и Cloud Functions: проверки на сервере те же, что в интерфейсе.
 
-export type Role = 'director' | 'preparer' | 'reviewer';
-export const ROLES: readonly Role[] = ['director', 'preparer', 'reviewer'];
+// Материал 01, §3: бастамашы (мақсатты анықтайды), мәтін дайындаушы, сарапшы-тексеруші, директор
+export type Role = 'director' | 'initiator' | 'preparer' | 'reviewer';
+export const ROLES: readonly Role[] = ['director', 'initiator', 'preparer', 'reviewer'];
 
 // Бұйрық / қызметтік хат / хабарландыру / күн тәртібі
 export type DocType = 'order' | 'letter' | 'notice' | 'agenda';
@@ -86,6 +87,8 @@ export interface DocData {
   finalCounts: Counts | null;
   createdBy: string;
   createdByName: string;
+  // Кто менял текст (вписывают rules и generateDraft): эти люди не могут делать независимую проверку
+  writers?: string[];
   recheckBy: string | null;
   decidedBy: string | null;
   decisionNote: string;
@@ -128,13 +131,16 @@ export type Blocker =
   | 'filtersIncomplete'
   | 'filterFailed'
   | 'issuesOpen'
-  | 'issuesWithoutSource';
+  | 'issuesWithoutSource'
+  | 'placeholderLeft';
 
 export function forwardBlockers(doc: Pick<DocData, 'risk' | 'dataConfirmed' | 'text' | 'filters' | 'issues'>): Blocker[] {
   const blockers: Blocker[] = [];
   if (doc.risk === 'red') blockers.push('red');
   if (!doc.dataConfirmed) blockers.push('dataNotConfirmed');
   if (!doc.text.trim()) blockers.push('noText');
+  // Этап 4: непроверенное убирают из текста — пометка ЖИ «[НАҚТЫЛАУ КЕРЕК]» не может уйти на подпись
+  if (/\[\s*(НАҚТЫЛАУ КЕРЕК|УТОЧНИТЬ)/i.test(doc.text)) blockers.push('placeholderLeft');
   if (doc.filters.length !== FILTER_CODES.length || !doc.filters.every((f) => filterIsCurrent(f, doc.text))) {
     blockers.push('filtersIncomplete');
   } else if (doc.filters.some((f) => f.result === 'fail')) {
@@ -194,8 +200,15 @@ const validCounts = (c: unknown): c is Counts =>
   typeof c === 'object' &&
   SEVERITIES.every((s) => Number.isInteger((c as Record<string, unknown>)[s]) && ((c as Record<string, number>)[s] ?? -1) >= 0);
 
+// Тәуелсіз тексеруші: не создавал документ, не менял текст и не проходил F1–F6
+export function isIndependent(doc: Pick<DocData, 'createdBy' | 'writers' | 'filters'>, uid: string): boolean {
+  return uid !== doc.createdBy && !(doc.writers ?? []).includes(uid) && !doc.filters.some((f) => f.by === uid);
+}
+
 export function transition(doc: DocData, action: Action, actor: Actor, input: TransitionInput = {}): TransitionResult {
   const fail = (error: TransitionError, blockers?: Blocker[]): TransitionResult => ({ ok: false, error, blockers });
+  // Бастамашы ставит цель и бриф (этапы 0–1); текст, проверка и решение — не его
+  if (actor.role === 'initiator') return fail('forbiddenRole');
   switch (action) {
     case 'startCheck':
       // Текст готов — переходим к F1–F6
@@ -213,7 +226,7 @@ export function transition(doc: DocData, action: Action, actor: Actor, input: Tr
       // Тәуелсіз қайта тексеру: не автор текста и не тот, кто проходил F1–F6
       if (doc.status !== 'recheck') return fail('wrongStatus');
       if (actor.role === 'preparer') return fail('forbiddenRole');
-      if (actor.uid === doc.createdBy || doc.filters.some((f) => f.by === actor.uid)) return fail('notIndependent');
+      if (!isIndependent(doc, actor.uid)) return fail('notIndependent');
       if (!validCounts(input.counts)) return fail('badCounts');
       // Критикалық ақау қалса — документ возвращается на түзету
       if (input.counts.C > 0) return { ok: true, status: 'checking', finalCounts: input.counts };

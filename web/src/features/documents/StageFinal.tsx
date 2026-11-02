@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, OctagonX, Pause, Play, Undo2 } from 'lucide-react';
-import { SEVERITIES, STAGE_KEYS, totalMinutes, type Counts, type Minutes } from '@shared/document';
+import { isIndependent, SEVERITIES, STAGE_KEYS, totalMinutes, type Counts, type Minutes } from '@shared/document';
 import Button from '../../shared/ui/Button';
 import { useToast } from '../../shared/contexts/ToastContext';
 import { addEvent, changeStatus, errorKey, saveWork } from './api';
@@ -15,7 +15,7 @@ export function StageDecision({ doc, user }: StageProps) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const independent = user.role !== 'preparer' && user.uid !== doc.createdBy && !doc.filters.some((f) => f.by === user.uid);
+  const independent = (user.role === 'reviewer' || user.role === 'director') && isIndependent(doc, user.uid);
   const isDirector = user.role === 'director';
 
   const act = async (action: 'recheck' | 'approve' | 'return' | 'stop') => {

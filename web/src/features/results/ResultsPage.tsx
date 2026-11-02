@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Download, Plus, TriangleAlert } from 'lucide-react';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { DOC_TYPES, STAGE_KEYS, totalMinutes, type Counts, type DocType, type Minutes, type Mode } from '@shared/document';
-import { buildPairs, decide, FORECAST, FORECAST_SCENARIOS, formatHours, summarize, summarizeByType, type Measurement, type Pair } from '@shared/kpi';
+import { buildPairs, decide, FORECAST, FORECAST_SCENARIOS, formatHours, summarize, summarizeByType, weeklyKpi, type Measurement, type Pair, type WeekRow } from '@shared/kpi';
 import Button from '../../shared/ui/Button';
 import Modal from '../../shared/ui/Modal';
 import { PageHeader } from '../../shared/ui/Page';
@@ -169,6 +169,55 @@ function useAiStats(enabled: boolean): AiStats | null {
   return stats;
 }
 
+// 01, §3 этап 6: «Апталық KPI панелі»
+function WeeklyPanel({ weeks }: { weeks: WeekRow[] }) {
+  const { t } = useTranslation();
+  const label = (week: string) => {
+    const start = new Date(`${week}T00:00:00Z`);
+    const end = new Date(start.getTime() + 6 * 86_400_000);
+    const d = (x: Date) => `${String(x.getUTCDate()).padStart(2, '0')}.${String(x.getUTCMonth() + 1).padStart(2, '0')}`;
+    return `${d(start)}–${d(end)}`;
+  };
+  return (
+    <section className="panel">
+      <h2>{t('results.weekly')}</h2>
+      <p className="muted text-sm">{t('results.weeklyHint')}</p>
+      {weeks.length ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t('results.week')}</th>
+                <th>{t('results.weekDocs')}</th>
+                <th>{t('results.tradAvg')}</th>
+                <th>{t('results.protAvg')}</th>
+                <th>{t('results.saving')}</th>
+                <th>{t('results.residual')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {weeks.map((w) => (
+                <tr key={w.week}>
+                  <td className="mono">{label(w.week)}</td>
+                  <td>
+                    {w.traditional.docs} / {w.protocol.docs}
+                  </td>
+                  <td>{fmt(w.traditional.avg)}</td>
+                  <td>{fmt(w.protocol.avg)}</td>
+                  <td>{fmt(w.savingPct, '%')}</td>
+                  <td>{w.protocol.checked ? countsText(w.protocol.counts) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">{t('results.weeklyEmpty')}</p>
+      )}
+    </section>
+  );
+}
+
 export default function ResultsPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -184,6 +233,15 @@ export default function ResultsPage() {
       .map((d) => ({ qCode: d.qCode!, type: d.type, mode: d.mode, minutes: d.minutes, counts: d.finalCounts, source: 'document', ref: d.code }));
     const fromManual: Measurement[] = manual.map((m) => ({ qCode: m.qCode, type: m.type, mode: m.mode, minutes: m.minutes, counts: m.counts, source: 'manual', ref: m.id }));
     return buildPairs([...fromDocs, ...fromManual]);
+  }, [docs, manual]);
+
+  // Недельная панель: все документы с хронометражем (не только пары Q01–Q40) и ручные замеры
+  const weeks = useMemo(() => {
+    const fromDocs: Measurement[] = docs
+      .filter((d) => d.status !== 'stopped' && (d.minutes.some((v) => v !== null) || d.finalCounts))
+      .map((d) => ({ qCode: d.qCode ?? '', type: d.type, mode: d.mode, minutes: d.minutes, counts: d.finalCounts, source: 'document', ref: d.code, at: d.updatedAt }));
+    const fromManual: Measurement[] = manual.map((m) => ({ qCode: m.qCode, type: m.type, mode: m.mode, minutes: m.minutes, counts: m.counts, source: 'manual', ref: m.id, at: m.createdAt }));
+    return weeklyKpi([...fromDocs, ...fromManual]);
   }, [docs, manual]);
 
   const summary = summarize(pairs);
@@ -291,6 +349,8 @@ export default function ResultsPage() {
           </table>
         </div>
       </section>
+
+      <WeeklyPanel weeks={weeks} />
 
       <section className="panel">
         <h2>{t('results.table')}</h2>

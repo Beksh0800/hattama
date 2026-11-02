@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import Button from '../../shared/ui/Button';
 import PasswordInput from '../../shared/ui/PasswordInput';
@@ -80,6 +81,9 @@ export default function LoginPage() {
         <Button type="submit" fullWidth isLoading={busy}>
           {t('auth.submit')}
         </Button>
+        <Link to="/forgot" className="link-button auth-link">
+          {t('auth.forgot')}
+        </Link>
       </form>
     </AuthShell>
   );

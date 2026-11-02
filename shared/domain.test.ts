@@ -13,7 +13,7 @@ import {
 } from './document';
 import { buildHints } from './hints';
 import { findPii, hasBlockingPii } from './pii';
-import { buildPairs, decide, FORECAST, summarize, type Measurement } from './kpi';
+import { buildPairs, decide, FORECAST, summarize, weeklyKpi, weekStart, type Measurement } from './kpi';
 import { SAMPLE_BAD_TEXT, SAMPLE_BRIEF, SAMPLE_GOOD_TEXT } from './sample';
 
 const passed = (text: string, by = 'rev'): FilterCheck[] =>
@@ -71,6 +71,11 @@ describe('допуск к утверждению', () => {
     expect(forwardBlockers(doc({ issues: [{ ...issue, resolved: true, source: '' }] }))).toContain('issuesWithoutSource');
   });
 
+  it('пометка ЖИ [НАҚТЫЛАУ КЕРЕК] в тексте — нельзя', () => {
+    const text = `${SAMPLE_GOOD_TEXT} Орны: [НАҚТЫЛАУ КЕРЕК].`;
+    expect(forwardBlockers(doc({ text, filters: passed(text) }))).toEqual(['placeholderLeft']);
+  });
+
   it('правка текста сбрасывает F1–F6', () => {
     const d = doc();
     const revised = reviseText(d, d.text + ' ');
@@ -88,6 +93,17 @@ describe('переходы статусов', () => {
     expect(transition(d, 'recheck', { uid: 'prep', role: 'director' }, { counts: { C: 0, M: 0, m: 0 } })).toMatchObject({ error: 'notIndependent' });
     expect(transition(d, 'recheck', { uid: 'rev', role: 'reviewer' }, { counts: { C: 0, M: 0, m: 0 } })).toMatchObject({ error: 'notIndependent' });
     expect(transition(d, 'recheck', reviewer, { counts: { C: 0, M: 1, m: 0 } })).toEqual({ ok: true, status: 'ready', finalCounts: { C: 0, M: 1, m: 0 } });
+  });
+
+  it('кто правил текст — тоже не независимый', () => {
+    const d = doc({ status: 'recheck', writers: ['rev2'] });
+    expect(transition(d, 'recheck', reviewer, { counts: { C: 0, M: 0, m: 0 } })).toMatchObject({ error: 'notIndependent' });
+  });
+
+  it('бастамашы не меняет статусы', () => {
+    const ini = { uid: 'ini', role: 'initiator' as const };
+    expect(transition(doc({ status: 'draft' }), 'startCheck', ini)).toMatchObject({ error: 'forbiddenRole' });
+    expect(transition(doc({ status: 'recheck' }), 'recheck', ini, { counts: { C: 0, M: 0, m: 0 } })).toMatchObject({ error: 'forbiddenRole' });
   });
 
   it('критическая ошибка при перепроверке возвращает документ на түзету', () => {
@@ -147,6 +163,19 @@ describe('персональные данные', () => {
 });
 
 describe('KPI', () => {
+  it('апталық панель: неделя по Алматы, средние и үнем по режимам', () => {
+    expect(weekStart('2026-11-04T10:00:00Z')).toBe('2026-11-02');
+    // Вс 08.11 20:00 UTC — это уже понедельник 09.11 в Алматы
+    expect(weekStart('2026-11-08T20:00:00Z')).toBe('2026-11-09');
+    const m = (mode: 'traditional' | 'protocol', t: number, at: string): Measurement => ({
+      qCode: 'Q01', type: 'notice', mode, minutes: [t, 0, 0, 0, 0], counts: mode === 'protocol' ? { C: 0, M: 0, m: 1 } : null, source: 'manual', ref: '', at,
+    });
+    const rows = weeklyKpi([m('traditional', 50, '2026-11-03T09:00:00Z'), m('protocol', 30, '2026-11-05T09:00:00Z'), m('protocol', 20, '2026-11-10T09:00:00Z')]);
+    expect(rows.map((r) => r.week)).toEqual(['2026-11-02', '2026-11-09']);
+    expect(rows[0]).toMatchObject({ savingPct: 40, traditional: { docs: 1, avg: 50 }, protocol: { docs: 1, avg: 30, checked: 1 } });
+    expect(rows[1]!.savingPct).toBeNull();
+  });
+
   it('прогноз 01 §10: 50,0 → 30,5 мин, −39 %, 780 мин', () => {
     const ms: Measurement[] = FORECAST.flatMap((row) =>
       Array.from({ length: row.count }, (_, i) => {
