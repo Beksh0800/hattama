@@ -1,6 +1,7 @@
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ClipboardList, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ClipboardList, Sparkles } from 'lucide-react';
 import { briefIsFilled, EDITABLE_STATUSES, filterIsCurrent, totalMinutes } from '@shared/document';
 import { PageMessage } from '../../shared/ui/Page';
 import { formatDateTime } from '../../shared/lib/datetime';
@@ -45,7 +46,6 @@ function stageDone(doc: Doc, stage: Stage): boolean {
 function eventDetail(e: DocEvent, t: (k: string, o?: Record<string, unknown>) => string): string {
   const d = e.detail ?? {};
   if (e.action === 'filter') return `${String(d.code)}: ${t(`check.${String(d.result)}`)}`;
-  if (e.action === 'aiDraft') return `${String(d.model)} · ${String(d.promptVersion)}`;
   if (e.action === 'recheck' && d.counts) return t('decision.finalCounts', d.counts as Record<string, unknown>);
   if (e.action === 'minutes' && d.total !== null && d.total !== undefined) return `${String(d.total)} ${t('common.min')}`;
   if (e.action === 'limitSet') return `${t(`risk.${String(d.risk)}`)} · ${t(`mode.${String(d.mode)}Short`)}`;
@@ -88,6 +88,24 @@ export default function EditorPage() {
   const { data: doc, loading } = useDocument(id);
   const [params, setParams] = useSearchParams();
 
+  // Статус сменился (тексеруге өтті, жіберілді, бекітілді…) — уходим со «своего» этапа на тот, где теперь работа
+  // На телефоне степпер прокручивается вбок — держим текущий этап в поле зрения
+  const stepper = useRef<HTMLElement>(null);
+  const stageParam = params.get('stage');
+  useEffect(() => {
+    stepper.current?.querySelector('.step-active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [stageParam, doc?.status]);
+
+  const status = doc?.status;
+  const prevStatus = useRef(status);
+  useEffect(() => {
+    if (prevStatus.current && status && prevStatus.current !== status) {
+      setParams({}, { replace: true });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    prevStatus.current = status;
+  }, [status, setParams]);
+
   if (loading) return <PageMessage>{t('common.loading')}</PageMessage>;
   if (!doc || !user) return <PageMessage tone="error">{t('docs.notFound')}</PageMessage>;
 
@@ -97,6 +115,13 @@ export default function EditorPage() {
   const editable = EDITABLE_STATUSES.includes(doc.status) && (!initiator || doc.status === 'draft');
   const props = { doc, user, editable };
   const workProps = { ...props, editable: editable && !initiator };
+  const index = STAGES.indexOf(stage);
+  const prev = STAGES[index - 1];
+  const next = STAGES[index + 1];
+  const go = (s: Stage) => {
+    setParams({ stage: s }, { replace: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="page editor">
@@ -128,7 +153,7 @@ export default function EditorPage() {
         </Link>
       </header>
 
-      <nav className="stepper" aria-label={t('method.stagesTitle')}>
+      <nav className="stepper" aria-label={t('method.stagesTitle')} ref={stepper}>
         {STAGES.map((s) => (
           <button
             key={s}
@@ -151,6 +176,24 @@ export default function EditorPage() {
           {stage === 'fixes' && <StageFixes {...workProps} />}
           {stage === 'decision' && <StageDecision {...workProps} />}
           {stage === 'time' && <StageTime {...props} />}
+          <nav className="stage-nav" aria-label={t('method.stagesTitle')}>
+            {prev ? (
+              <button type="button" className="btn btn-ghost" onClick={() => go(prev)}>
+                <ArrowLeft size={16} /> {t(`stages.${prev}`)}
+              </button>
+            ) : (
+              <span />
+            )}
+            {next ? (
+              <button type="button" className={`btn ${stageDone(doc, stage) ? 'btn-primary' : 'btn-outline'}`} onClick={() => go(next)}>
+                {t('editor.next', { stage: t(`stages.${next}`) })} <ArrowRight size={16} />
+              </button>
+            ) : (
+              <Link to={`/documents/${doc.id}/protocol`} className={`btn ${stageDone(doc, stage) ? 'btn-primary' : 'btn-outline'}`}>
+                <ClipboardList size={16} /> {t('editor.toProtocol')}
+              </Link>
+            )}
+          </nav>
         </div>
         <Journal docId={doc.id} />
       </div>

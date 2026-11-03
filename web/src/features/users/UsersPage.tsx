@@ -98,6 +98,8 @@ export default function UsersPage() {
   const [staff, setStaff] = useState<Staff[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [reset, setReset] = useState<Credentials | null>(null);
+  // uid строки, по которой ждём ответ сервера
+  const [pending, setPending] = useState<Set<string>>(new Set());
 
   const load = useCallback(() => {
     listUsers({})
@@ -108,14 +110,30 @@ export default function UsersPage() {
   }, []);
   useEffect(load, [load]);
 
+  const mark = (uid: string, on: boolean) =>
+    setPending((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(uid);
+      else next.delete(uid);
+      return next;
+    });
+
+  // Строка меняется сразу, сервер подтверждает в фоне (функция может «просыпаться» несколько секунд).
+  // При ошибке — откат к прежнему значению.
   const update = async (uid: string, patch: { role?: Role; disabled?: boolean; resetPassword?: boolean }) => {
+    const before = staff?.find((s) => s.uid === uid);
+    const { resetPassword, ...visible } = patch;
+    if (before && !resetPassword) setStaff((list) => list?.map((s) => (s.uid === uid ? { ...s, ...visible } : s)) ?? null);
+    mark(uid, true);
     try {
       const res = await updateUser({ uid, ...patch });
-      if (patch.resetPassword && res.email && res.password) setReset({ email: res.email, password: res.password });
+      if (resetPassword && res.email && res.password) setReset({ email: res.email, password: res.password });
       else toast.success(t('common.saved'));
-      load();
     } catch (err) {
+      if (before) setStaff((list) => list?.map((s) => (s.uid === uid ? before : s)) ?? null);
       toast.error(t(errorKey(err)));
+    } finally {
+      mark(uid, false);
     }
   };
 
@@ -148,6 +166,7 @@ export default function UsersPage() {
             <tbody>
               {staff.map((s) => {
                 const self = s.uid === user?.uid;
+                const busy = pending.has(s.uid);
                 return (
                   <tr key={s.uid}>
                     <td>{s.displayName || '—'}</td>
@@ -156,7 +175,7 @@ export default function UsersPage() {
                       <select
                         className="form-input form-input-sm"
                         value={s.role ?? ''}
-                        disabled={self}
+                        disabled={self || busy}
                         onChange={(e) => void update(s.uid, { role: e.target.value as Role })}
                         aria-label={t('users.role')}
                       >
@@ -174,11 +193,11 @@ export default function UsersPage() {
                     </td>
                     <td className="row-actions">
                       {!self && (
-                        <Button size="sm" variant="ghost" onClick={() => void update(s.uid, { disabled: !s.disabled })}>
+                        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void update(s.uid, { disabled: !s.disabled })}>
                           {s.disabled ? t('users.enable') : t('users.disable')}
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" icon={<KeyRound size={14} />} onClick={() => void update(s.uid, { resetPassword: true })}>
+                      <Button size="sm" variant="ghost" icon={<KeyRound size={14} />} disabled={busy} onClick={() => void update(s.uid, { resetPassword: true })}>
                         {t('users.reset')}
                       </Button>
                     </td>

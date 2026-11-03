@@ -101,6 +101,16 @@
   min-width: 0;
 }
 
+/* «Артқа / Келесі» под каждым этапом */
+.stage-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
 .stage-actions {
   display: flex;
   gap: 10px;
@@ -362,12 +372,18 @@
 
 /* ——— Журнал ошибок ——— */
 
+.issue-table {
+  /* Не сжимаем колонки до нечитаемых — на узком экране таблица прокручивается вбок */
+  min-width: 920px;
+}
+
 .issue-table td {
   min-width: 90px;
 }
 
 .issue-table textarea {
-  min-width: 140px;
+  min-width: 160px;
+  min-height: 72px;
   width: 100%;
 }
 
@@ -573,7 +589,8 @@
 
   .journal {
     position: static;
-    max-height: none;
+    /* На телефоне журнал под этапом: длинный список прокручивается внутри, а не растягивает страницу */
+    max-height: 60vh;
   }
 
   .check-layout {
@@ -602,4 +619,11 @@
   .sample-banner {
     flex-wrap: wrap;
   }
+}
+
+.blocker-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
 }

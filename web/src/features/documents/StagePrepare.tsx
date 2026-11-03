@@ -7,6 +7,7 @@ import { findPii, type PiiFinding } from '@shared/pii';
 import Button from '../../shared/ui/Button';
 import Modal from '../../shared/ui/Modal';
 import { useToast } from '../../shared/contexts/ToastContext';
+import { hasUnsaved, useDraft } from '../../shared/lib/draft';
 import type { User } from '../auth/AuthContext';
 import { addEvent, changeStatus, errorDetails, errorKey, generateDraft, saveText, saveWork, type Doc } from './api';
 import { Q_CODES } from './labels';
@@ -38,6 +39,13 @@ export function useSaver() {
   return { run, busy };
 }
 
+// Подпись у кнопки «Сақтау»: есть несохранённые правки / правки восстановлены после перезагрузки
+export function UnsavedNote({ dirty, restored }: { dirty: boolean; restored?: boolean }) {
+  const { t } = useTranslation();
+  if (!dirty) return null;
+  return <span className={restored ? 'text-warning text-sm' : 'muted'}>{t(restored ? 'common.restored' : 'common.unsaved')}</span>;
+}
+
 // ——— 0. Шектеу ———
 
 const RISKS: Risk[] = ['green', 'yellow', 'red'];
@@ -45,15 +53,22 @@ const RISKS: Risk[] = ['green', 'yellow', 'red'];
 export function StageLimit({ doc, user, editable }: StageProps) {
   const { t } = useTranslation();
   const saver = useSaver();
-  const [title, setTitle] = useState(doc.title);
-  const [type, setType] = useState<DocType>(doc.type);
-  const [mode, setMode] = useState<Mode>(doc.mode);
-  const [risk, setRisk] = useState<Risk>(doc.risk);
-  const [qCode, setQCode] = useState(doc.qCode ?? '');
-  const [confirmed, setConfirmed] = useState(doc.dataConfirmed);
-
-  const dirty =
-    title !== doc.title || type !== doc.type || mode !== doc.mode || risk !== doc.risk || (qCode || null) !== doc.qCode || confirmed !== doc.dataConfirmed;
+  const form = useDraft(editable ? `${user.uid}:${doc.id}:limit` : null, {
+    title: doc.title,
+    type: doc.type as DocType,
+    mode: doc.mode as Mode,
+    risk: doc.risk as Risk,
+    qCode: doc.qCode ?? '',
+    confirmed: doc.dataConfirmed,
+  });
+  const { title, type, mode, risk, qCode, confirmed } = form.value;
+  type LimitForm = typeof form.value;
+  const field =
+    <K extends keyof LimitForm>(k: K) =>
+    (v: LimitForm[K]) =>
+      form.set((f) => ({ ...f, [k]: v }));
+  const [setTitle, setType, setMode, setRisk, setQCode, setConfirmed] = [field('title'), field('type'), field('mode'), field('risk'), field('qCode'), field('confirmed')];
+  const dirty = form.dirty;
 
   const save = () =>
     saver.run(async () => {
@@ -146,7 +161,7 @@ export function StageLimit({ doc, user, editable }: StageProps) {
 
       {editable && (
         <div className="stage-actions">
-          {dirty && <span className="muted">{t('common.unsaved')}</span>}
+          <UnsavedNote dirty={dirty} restored={form.restored} />
           {risk === 'red' && doc.risk === 'red' && user.role === 'director' && (
             <Button variant="danger" onClick={() => void stop()} isLoading={saver.busy}>
               {t('decision.stop')}
@@ -181,10 +196,9 @@ const BRIEF_FIELDS: (keyof Brief)[] = ['purpose', 'audience', 'facts', 'structur
 export function StageBrief({ doc, user, editable }: StageProps) {
   const { t } = useTranslation();
   const saver = useSaver();
-  const [brief, setBrief] = useState<Brief>(doc.brief);
-  useEffect(() => setBrief(doc.brief), [doc.brief]);
-
-  const dirty = BRIEF_FIELDS.some((k) => brief[k] !== doc.brief[k]);
+  const draft = useDraft<Brief>(editable ? `${user.uid}:${doc.id}:brief` : null, doc.brief);
+  const [brief, setBrief] = [draft.value, draft.set];
+  const dirty = draft.dirty;
   const findings = findPii([doc.title, ...Object.values(brief)].join('\n'));
   const blocking = findings.filter((f) => f.level === 'block');
   const warnings = findings.filter((f) => f.level === 'warn');
@@ -244,7 +258,7 @@ export function StageBrief({ doc, user, editable }: StageProps) {
       {editable && (
         <div className="stage-actions">
           {!briefIsFilled(brief) && <span className="muted">{t('brief.required')}</span>}
-          {dirty && <span className="muted">{t('common.unsaved')}</span>}
+          <UnsavedNote dirty={dirty} restored={draft.restored} />
           <Button onClick={() => void save()} disabled={!dirty} isLoading={saver.busy}>
             {t('common.save')}
           </Button>
@@ -260,9 +274,9 @@ export function StageBrief({ doc, user, editable }: StageProps) {
 export function TextEditor({ doc, user, editable }: StageProps) {
   const { t } = useTranslation();
   const saver = useSaver();
-  const [text, setText] = useState(doc.text);
-  useEffect(() => setText(doc.text), [doc.text]);
-  const dirty = text !== doc.text;
+  const draft = useDraft(editable ? `${user.uid}:${doc.id}:text` : null, doc.text);
+  const [text, setText] = [draft.value, draft.set];
+  const dirty = draft.dirty;
   const anyChecked = doc.filters.some((f) => f.result !== null);
 
   const save = () =>
@@ -280,6 +294,7 @@ export function TextEditor({ doc, user, editable }: StageProps) {
       <textarea id="doc-text" className="form-input doc-text" rows={14} value={text} readOnly={!editable} onChange={(e) => setText(e.target.value)} />
       {editable && (
         <div className="stage-actions">
+          <UnsavedNote dirty={dirty} restored={draft.restored} />
           {dirty && anyChecked && <span className="text-warning text-sm">{t('draft.resetWarning')}</span>}
           <Button variant="secondary" onClick={() => void save()} disabled={!dirty} isLoading={saver.busy}>
             {t('draft.saveText')}
@@ -308,7 +323,7 @@ export function StageDraft({ doc, user, editable }: StageProps) {
     setGenerating(true);
     try {
       const res = await generateDraft({ docId: doc.id, acknowledgeWarnings });
-      toast.success(t('draft.generated', { model: res.model, sec: Math.round(res.ms / 1000) }));
+      toast.success(t('draft.generated', { sec: Math.round(res.ms / 1000) }));
     } catch (err) {
       const key = errorKey(err);
       const findings = errorDetails<{ findings?: Pick<PiiFinding, 'kind' | 'match'>[] }>(err)?.findings ?? [];
@@ -320,7 +335,10 @@ export function StageDraft({ doc, user, editable }: StageProps) {
     }
   };
 
-  const startCheck = () => saver.run(() => changeStatus({ docId: doc.id, action: 'startCheck' }));
+  const startCheck = () => {
+    if (hasUnsaved()) return toast.warning(t('common.saveFirst'));
+    return saver.run(() => changeStatus({ docId: doc.id, action: 'startCheck' }));
+  };
 
   return (
     <section className="stage">

@@ -48,7 +48,7 @@ export default function DashboardPage() {
         title={t(`home.title.${user.role}`)}
         subtitle={t('app.tagline')}
         actions={
-          <Button icon={<Plus size={18} />} onClick={() => navigate('/documents')}>
+          <Button icon={<Plus size={18} />} onClick={() => navigate('/documents?new=1')}>
             {t('docs.new')}
           </Button>
         }

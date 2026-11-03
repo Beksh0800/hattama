@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 
@@ -15,7 +15,9 @@ const app = initializeApp({
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 });
 
-export const auth = getAuth(app);
+// initializeAuth вместо getAuth: вход только по паролю, без popup/redirect, поэтому не грузим
+// apis.google.com/js/api.js (его и так блокирует CSP script-src 'self' — была красная ошибка в консоли)
+export const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
 export const db = getFirestore(app);
 // Регион тот же, что у функций (functions/src/index.ts)
 export const functions = getFunctions(app, 'europe-west1');

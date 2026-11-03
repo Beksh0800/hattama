@@ -6,7 +6,8 @@ import { isIndependent, SEVERITIES, STAGE_KEYS, totalMinutes, type Counts, type 
 import Button from '../../shared/ui/Button';
 import { useToast } from '../../shared/contexts/ToastContext';
 import { addEvent, changeStatus, errorKey, saveWork } from './api';
-import { useSaver, type StageProps } from './StagePrepare';
+import { useDraft } from '../../shared/lib/draft';
+import { useSaver, type StageProps, UnsavedNote } from './StagePrepare';
 
 export function StageDecision({ doc, user }: StageProps) {
   const { t } = useTranslation();
@@ -177,10 +178,10 @@ const clock = (ms: number) => {
 export function StageTime({ doc, user }: StageProps) {
   const { t } = useTranslation();
   const saver = useSaver();
-  const [values, setValues] = useState<string[]>(toInput(doc.minutes));
-  useEffect(() => setValues(toInput(doc.minutes)), [doc.minutes]);
-  const watch = useStopwatch();
   const editable = doc.status !== 'stopped';
+  const draft = useDraft<string[]>(editable ? `${user.uid}:${doc.id}:minutes` : null, toInput(doc.minutes));
+  const [values, setValues] = [draft.value, draft.set];
+  const watch = useStopwatch();
 
   const parsed = values.map((v) => (v.trim() === '' ? null : Math.max(0, Math.round(Number(v)) || 0))) as Minutes;
   const dirty = JSON.stringify(parsed) !== JSON.stringify(doc.minutes);
@@ -245,7 +246,7 @@ export function StageTime({ doc, user }: StageProps) {
       </div>
       {editable && (
         <div className="stage-actions">
-          {dirty && <span className="muted">{t('common.unsaved')}</span>}
+          <UnsavedNote dirty={dirty} restored={draft.restored} />
           <Button onClick={() => void save()} disabled={!dirty} isLoading={saver.busy}>
             {t('common.save')}
           </Button>

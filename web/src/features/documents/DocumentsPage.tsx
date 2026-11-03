@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { GraduationCap, Plus, Search } from 'lucide-react';
 import { DOC_TYPES, type DocType, type Mode, type Status } from '@shared/document';
 import Button from '../../shared/ui/Button';
@@ -153,7 +153,11 @@ export default function DocumentsPage() {
   const { t } = useTranslation();
   const { data, loading, error } = useDocuments();
   const sample = useCreateSample();
-  const [creating, setCreating] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(params.get('new') === '1');
+  useEffect(() => {
+    if (params.has('new')) setParams({}, { replace: true });
+  }, [params, setParams]);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<Status | ''>('');
   const [type, setType] = useState<DocType | ''>('');

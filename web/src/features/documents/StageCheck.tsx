@@ -18,6 +18,8 @@ import { buildHints, type Hint } from '@shared/hints';
 import Button from '../../shared/ui/Button';
 import { formatDateTime } from '../../shared/lib/datetime';
 import { addEvent, changeStatus, saveWork } from './api';
+import { hasUnsaved, useDraft } from '../../shared/lib/draft';
+import { useToast } from '../../shared/contexts/ToastContext';
 import { Blockers } from './labels';
 import { TextEditor, useSaver, type StageProps } from './StagePrepare';
 
@@ -74,7 +76,9 @@ function FilterCard({
   editable,
   onSave,
   onAddIssue,
+  draftKey,
 }: {
+  draftKey: string;
   code: FilterCode;
   check: FilterCheck;
   hints: Hint[];
@@ -84,15 +88,15 @@ function FilterCard({
   onAddIssue: (hint: Hint) => void;
 }) {
   const { t } = useTranslation();
-  const [result, setResult] = useState<'pass' | 'fail' | null>(check.result);
-  const [note, setNote] = useState(check.note);
+  const draft = useDraft(editable ? `${draftKey}:${code}` : null, { result: check.result, note: check.note });
+  const { result, note } = draft.value;
+  const setResult = (r: 'pass' | 'fail') => draft.set((d) => ({ ...d, result: r }));
+  const setNote = (n: string) => draft.set((d) => ({ ...d, note: n }));
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    setResult(check.result);
-    setNote(check.note);
-  }, [check.result, check.note]);
 
   const stale = check.result !== null && !current;
+  // Отметка уже сохранена по текущему тексту и в форме ничего не менялось — сохранять нечего
+  const saved = current && check.result !== null && !draft.dirty;
   const Icon = current ? (check.result === 'pass' ? CheckCircle2 : CircleAlert) : CircleDashed;
 
   return (
@@ -138,9 +142,12 @@ function FilterCard({
             </label>
           </div>
           <textarea className="form-input" rows={2} placeholder={t('check.evidence')} value={note} onChange={(e) => setNote(e.target.value)} />
+          {draft.restored && <span className="text-warning text-sm">{t('common.restored')}</span>}
           <Button
             size="sm"
-            disabled={!result || !note.trim()}
+            variant={saved ? 'outline' : 'primary'}
+            icon={saved ? <CheckCircle2 size={14} /> : undefined}
+            disabled={saved || !result || !note.trim()}
             isLoading={busy}
             onClick={async () => {
               if (!result) return;
@@ -149,7 +156,7 @@ function FilterCard({
               setBusy(false);
             }}
           >
-            {t('check.saveFilter')}
+            {saved ? t('check.savedFilter') : t('check.saveFilter')}
           </Button>
         </div>
       ) : (
@@ -209,6 +216,7 @@ export function StageFilters({ doc, user, editable }: StageProps) {
           {FILTER_CODES.map((code, i) => (
             <FilterCard
               key={code}
+              draftKey={`${user.uid}:${doc.id}`}
               code={code}
               check={doc.filters[i]!}
               hints={hints.filter((h) => h.filter === code)}
@@ -226,11 +234,11 @@ export function StageFilters({ doc, user, editable }: StageProps) {
 
 // ——— 4. Түзету ———
 
-function IssueRow({ issue, editable, onChange, onDelete }: { issue: Issue; editable: boolean; onChange: (i: Issue) => void; onDelete: () => void }) {
+function IssueRow({ issue, editable, onChange, onDelete, draftKey }: { issue: Issue; editable: boolean; onChange: (i: Issue) => void; onDelete: () => void; draftKey: string }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState(issue);
-  useEffect(() => setDraft(issue), [issue]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(issue);
+  const form = useDraft(editable ? `${draftKey}:issue:${issue.id}` : null, issue);
+  const [draft, setDraft] = [form.value, form.set];
+  const dirty = form.dirty;
   const complete = !!draft.before.trim() && !!draft.after.trim() && !!draft.source.trim();
 
   if (!editable) {
@@ -318,7 +326,11 @@ export function StageFixes({ doc, user, editable }: StageProps) {
       await addEvent(doc.id, user, action, detail);
     });
 
-  const submit = () => saver.run(() => changeStatus({ docId: doc.id, action: 'submit' }), t('fixes.submitted'));
+  const toast = useToast();
+  const submit = () => {
+    if (hasUnsaved()) return toast.warning(t('common.saveFirst'));
+    return saver.run(() => changeStatus({ docId: doc.id, action: 'submit' }), t('fixes.submitted'));
+  };
 
   return (
     <section className="stage">
@@ -343,6 +355,7 @@ export function StageFixes({ doc, user, editable }: StageProps) {
               {doc.issues.map((issue) => (
                 <IssueRow
                   key={issue.id}
+                  draftKey={`${user.uid}:${doc.id}`}
                   issue={issue}
                   editable={canFix}
                   onChange={(next) =>
@@ -375,7 +388,7 @@ export function StageFixes({ doc, user, editable }: StageProps) {
 
       {doc.status === 'checking' && (
         <>
-          <Blockers blockers={blockers} />
+          <Blockers blockers={blockers} stage="fixes" />
           {editable && (
             <div className="stage-actions">
               <Button icon={<Send size={18} />} disabled={blockers.length > 0} isLoading={saver.busy} onClick={() => void submit()}>

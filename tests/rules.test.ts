@@ -31,7 +31,7 @@ const base = {
   updatedAt: '2026-11-02',
 };
 
-const as = (uid: string, role?: string) => env.authenticatedContext(uid, role ? { role } : {}).firestore();
+const as = (uid: string, role?: string, authTime = 2_000_000_000) => env.authenticatedContext(uid, role ? { role, auth_time: authTime } : { auth_time: authTime }).firestore();
 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
@@ -139,6 +139,18 @@ describe('соқыр сараптама', () => {
     await assertSucceeds(getDoc(doc(as('dir', 'director'), 'blindKeys/b1')));
     await assertFails(setDoc(doc(as('rev', 'reviewer'), 'blind/b1/scores/rev'), { C: 0, M: 0, m: 0 }));
     await assertFails(updateDoc(doc(as('dir', 'director'), 'blind/b1'), { status: 'agreed' }));
+  });
+});
+
+describe('бұғаттау', () => {
+  it('сессия до отметки revoked сразу теряет доступ; новый вход — работает', async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'revoked/prep'), { at: 1_900_000_000 }));
+    await assertFails(getDoc(doc(as('prep', 'preparer', 1_800_000_000), 'documents/d1')));
+    await assertFails(updateDoc(doc(as('prep', 'preparer', 1_800_000_000), 'documents/d1'), { text: 'x', writers: ['prep'], updatedAt: 'x' }));
+    await assertSucceeds(getDoc(doc(as('prep', 'preparer', 2_000_000_000), 'documents/d1')));
+    await assertSucceeds(getDoc(doc(as('prep', 'preparer', 1_800_000_000), 'revoked/prep')));
+    await assertFails(getDoc(doc(as('rev', 'reviewer'), 'revoked/prep')));
+    await assertFails(setDoc(doc(as('dir', 'director'), 'revoked/rev'), { at: 0 }));
   });
 });
 

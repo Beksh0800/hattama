@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
 import type { Blocker, Risk, Status } from '@shared/document';
 
 const STATUS_COLOR: Record<Status, string> = {
@@ -21,9 +22,26 @@ export function RiskPill({ risk }: { risk: Risk }) {
   return <span className={`pill pill-risk-${risk}`}>{t(`risk.${risk}`)}</span>;
 }
 
-export function Blockers({ blockers }: { blockers: Blocker[] }) {
+// На каком этапе снимается каждый запрет — у пункта ссылка туда (кроме текущего этапа)
+const BLOCKER_STAGE: Record<Blocker, string> = {
+  red: 'limit',
+  dataNotConfirmed: 'limit',
+  noText: 'draft',
+  filtersIncomplete: 'filters',
+  filterFailed: 'filters',
+  issuesOpen: 'fixes',
+  issuesWithoutSource: 'fixes',
+  placeholderLeft: 'fixes',
+};
+
+export function Blockers({ blockers, stage }: { blockers: Blocker[]; stage?: string }) {
   const { t } = useTranslation();
+  const [, setParams] = useSearchParams();
   if (!blockers.length) return null;
+  const go = (s: string) => {
+    setParams({ stage: s }, { replace: true });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   return (
     <div className="notice notice-warning" role="status">
       <AlertTriangle size={18} />
@@ -31,7 +49,17 @@ export function Blockers({ blockers }: { blockers: Blocker[] }) {
         <strong>{t('blockers.title')}</strong>
         <ul>
           {blockers.map((b) => (
-            <li key={b}>{t(`blockers.${b}`)}</li>
+            <li key={b}>
+              {t(`blockers.${b}`)}
+              {BLOCKER_STAGE[b] !== stage && (
+                <>
+                  {' '}
+                  <button type="button" className="link-button blocker-link" onClick={() => go(BLOCKER_STAGE[b])}>
+                    {t(`stages.${BLOCKER_STAGE[b]}`)} <ArrowRight size={14} />
+                  </button>
+                </>
+              )}
+            </li>
           ))}
         </ul>
       </div>

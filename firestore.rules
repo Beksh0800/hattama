@@ -5,8 +5,14 @@ rules_version = '2';
 // это делает функция changeStatus по правилам из shared/document.ts.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Бұғатталған или сменивший роль: токены, выданные до отметки в revoked/{uid}, не действуют сразу,
+    // а не через час, когда истечёт ID-токен (отметку ставит функция updateUser)
+    function notRevoked() {
+      let r = /databases/$(database)/documents/revoked/$(request.auth.uid);
+      return !exists(r) || request.auth.token.auth_time > get(r).data.at;
+    }
     function staff() {
-      return request.auth != null && request.auth.token.role in ['director', 'initiator', 'preparer', 'reviewer'];
+      return request.auth != null && request.auth.token.role in ['director', 'initiator', 'preparer', 'reviewer'] && notRevoked();
     }
     function director() {
       return staff() && request.auth.token.role == 'director';
@@ -124,6 +130,11 @@ service cloud.firestore {
     match /blindKeys/{id} {
       allow read: if director();
       allow write: if false;
+    }
+
+    // Клиент следит за своей отметкой и сразу выходит
+    match /revoked/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
     }
 
     match /meta/{id} {

@@ -31,7 +31,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { login, noRole, logout } = useAuth();
+  const { login, noRole, logout, kicked } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -43,8 +43,8 @@ export default function LoginPage() {
     setError('');
     try {
       await login(email, password);
-    } catch {
-      setError(t('auth.failed'));
+    } catch (err) {
+      setError(t((err as { code?: string })?.code === 'auth/user-disabled' ? 'auth.userDisabled' : 'auth.failed'));
     } finally {
       setBusy(false);
     }
@@ -52,6 +52,11 @@ export default function LoginPage() {
 
   return (
     <AuthShell title={t('auth.title')} subtitle={t('auth.subtitle')}>
+      {kicked && !error && (
+        <div className="form-error" role="alert">
+          {t('auth.kicked')}
+        </div>
+      )}
       {noRole && (
         <div className="form-error" role="alert">
           {t('auth.noRole')}{' '}

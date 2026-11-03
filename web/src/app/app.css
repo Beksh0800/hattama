@@ -317,6 +317,16 @@
   }
 }
 
+/* Плашки «нет интернета» / «вышла новая версия» над страницей */
+.app-banner {
+  align-items: center;
+  max-width: 1680px;
+  margin: 0 auto 16px;
+}
+.app-banner > span {
+  flex: 1;
+}
+
 /* Соқыр сараптама */
 .panel-head {
   display: flex;

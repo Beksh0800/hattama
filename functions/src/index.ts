@@ -46,14 +46,23 @@ interface Caller {
   name: string;
 }
 
-function caller(req: CallableRequest): Caller {
+async function caller(req: CallableRequest): Promise<Caller> {
   const role = req.auth?.token.role as Role | undefined;
   if (!req.auth || !role || !ROLES.includes(role)) throw new HttpsError('permission-denied', 'noRole');
+  // Та же проверка, что notRevoked() в firestore.rules: бұғатталған не работает и через функции
+  const at = (await db.collection('revoked').doc(req.auth.uid).get()).data()?.at as number | undefined;
+  if (at !== undefined && req.auth.token.auth_time <= at) throw new HttpsError('unauthenticated', 'revoked');
   return { uid: req.auth.uid, role, name: (req.auth.token.name as string | undefined) ?? req.auth.token.email ?? '' };
 }
 
-const requireDirector = (req: CallableRequest) => {
-  const c = caller(req);
+// Отметка «старые токены недействительны»: auth_time в секундах, поэтому округляем вверх
+async function revoke(uid: string) {
+  await getAuth().revokeRefreshTokens(uid);
+  await db.collection('revoked').doc(uid).set({ at: Math.ceil(Date.now() / 1000) });
+}
+
+const requireDirector = async (req: CallableRequest) => {
+  const c = await caller(req);
   if (c.role !== 'director') throw new HttpsError('permission-denied', 'directorOnly');
   return c;
 };
@@ -74,7 +83,7 @@ const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback:
 
 // Создание документа: сквозной номер Q-001, Q-002… выдаёт сервер
 export const createDocument = onCall(async (req) => {
-  const who = caller(req);
+  const who = await caller(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   const sample = data.sample === true;
   const title = sample ? SAMPLE_TITLE : String(data.title ?? '').trim().slice(0, 200);
@@ -119,7 +128,7 @@ export const createDocument = onCall(async (req) => {
 
 // Смена статуса по правилам методики (shared/document.ts → transition)
 export const changeStatus = onCall(async (req) => {
-  const who = caller(req);
+  const who = await caller(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   const action = data.action as Action;
   if (!['startCheck', 'submit', 'recheck', 'approve', 'return', 'stop'].includes(action)) throw new HttpsError('invalid-argument', 'badAction');
@@ -156,7 +165,7 @@ function almatyDayStart(): string {
 }
 
 export const generateDraft = onCall({ secrets: [OPENROUTER_API_KEY], timeoutSeconds: 90 }, async (req) => {
-  const who = caller(req);
+  const who = await caller(req);
   if (who.role === 'initiator') throw new HttpsError('permission-denied', 'forbiddenRole');
   const data = (req.data ?? {}) as Record<string, unknown>;
   const ref = docRef(data.docId);
@@ -241,7 +250,7 @@ async function createAccount(email: string, displayName: string, role: Role) {
 }
 
 export const createUser = onCall(async (req) => {
-  requireDirector(req);
+  await requireDirector(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   const { email, displayName } = userInput(data);
   const role = pick<Role>(data.role, ROLES, 'preparer');
@@ -249,7 +258,7 @@ export const createUser = onCall(async (req) => {
 });
 
 export const listUsers = onCall(async (req) => {
-  requireDirector(req);
+  await requireDirector(req);
   const { users } = await getAuth().listUsers(1000);
   return users.map((u) => ({
     uid: u.uid,
@@ -262,18 +271,24 @@ export const listUsers = onCall(async (req) => {
 });
 
 export const updateUser = onCall(async (req) => {
-  const director = requireDirector(req);
+  const director = await requireDirector(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   const uid = String(data.uid ?? '');
   if (!uid) throw new HttpsError('invalid-argument', 'badId');
   // Директор не может случайно лишить доступа сам себя
   if (uid === director.uid && (data.disabled === true || (data.role && data.role !== 'director'))) throw new HttpsError('failed-precondition', 'selfLockout');
   const user = await getAuth().getUser(uid);
-  if (typeof data.disabled === 'boolean') await getAuth().updateUser(uid, { disabled: data.disabled });
+  if (typeof data.disabled === 'boolean') {
+    await getAuth().updateUser(uid, { disabled: data.disabled });
+    if (data.disabled) await revoke(uid);
+  }
   if (data.role) {
     const role = pick<Role>(data.role, ROLES, 'preparer');
-    await getAuth().setCustomUserClaims(uid, { ...user.customClaims, role });
-    await getAuth().revokeRefreshTokens(uid);
+    if (role !== user.customClaims?.role) {
+      await getAuth().setCustomUserClaims(uid, { ...user.customClaims, role });
+      // Со старой ролью — сразу на выход, войдёт заново уже с новой
+      await revoke(uid);
+    }
   }
   if (data.resetPassword === true) {
     const password = tempPassword();
@@ -286,7 +301,7 @@ export const updateUser = onCall(async (req) => {
 
 // После смены временного пароля снимаем отметку mustChangePassword
 export const passwordChanged = onCall(async (req) => {
-  const who = caller(req);
+  const who = await caller(req);
   const user = await getAuth().getUser(who.uid);
   await getAuth().setCustomUserClaims(who.uid, { ...user.customClaims, mustChangePassword: false });
   return { ok: true };
@@ -324,7 +339,7 @@ function blindCode(): string {
 }
 
 export const createBlindReview = onCall(async (req) => {
-  const director = requireDirector(req);
+  const director = await requireDirector(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   const docIds = Array.isArray(data.docIds) ? [...new Set(data.docIds.map(String))] : [];
   const experts = Array.isArray(data.experts) ? data.experts.map(String) : [];
@@ -359,7 +374,7 @@ export const createBlindReview = onCall(async (req) => {
 });
 
 export const submitBlindScore = onCall(async (req) => {
-  const who = caller(req);
+  const who = await caller(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   if (typeof data.blindId !== 'string' || !/^[\w-]{1,64}$/.test(data.blindId)) throw new HttpsError('invalid-argument', 'badId');
   if (!isCounts(data.counts)) throw new HttpsError('invalid-argument', 'badCounts');
@@ -389,7 +404,7 @@ export const submitBlindScore = onCall(async (req) => {
 
 // Келіспеушілік — үшінші талқылау: директор қорытынды бағаны бекітеді
 export const resolveBlind = onCall(async (req) => {
-  const director = requireDirector(req);
+  const director = await requireDirector(req);
   const data = (req.data ?? {}) as Record<string, unknown>;
   if (typeof data.blindId !== 'string' || !/^[\w-]{1,64}$/.test(data.blindId)) throw new HttpsError('invalid-argument', 'badId');
   if (!isCounts(data.counts)) throw new HttpsError('invalid-argument', 'badCounts');
