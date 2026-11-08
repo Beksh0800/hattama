@@ -17,7 +17,7 @@ import {
 import { buildHints, type Hint } from '@shared/hints';
 import Button from '../../shared/ui/Button';
 import { formatDateTime } from '../../shared/lib/datetime';
-import { addEvent, changeStatus, saveWork } from './api';
+import { addEvent, changeStatus, saveWork, type Doc } from './api';
 import { hasUnsaved, useDraft } from '../../shared/lib/draft';
 import { useToast } from '../../shared/contexts/ToastContext';
 import { Blockers } from './labels';
@@ -67,6 +67,12 @@ const newIssue = (filter: FilterCode, before = ''): Issue => ({
   source: '',
   resolved: false,
 });
+
+// Сүзгі «Ақау бар», а открытой строки по ней в журнале түзету нет — ошибку надо туда занести
+const failedWithoutIssue = (doc: Doc) =>
+  FILTER_CODES.filter(
+    (code, i) => doc.filters[i]?.result === 'fail' && filterIsCurrent(doc.filters[i]!, doc.text) && !doc.issues.some((x) => x.filter === code && !x.resolved),
+  );
 
 function FilterCard({
   code,
@@ -142,7 +148,15 @@ function FilterCard({
             </label>
           </div>
           <textarea className="form-input" rows={2} placeholder={t('check.evidence')} value={note} onChange={(e) => setNote(e.target.value)} />
-          {draft.restored && <span className="text-warning text-sm">{t('common.restored')}</span>}
+          {/* Что с отметкой сейчас — чтобы выбранное «Өтті» не выглядело уже сохранённым */}
+          {draft.restored ? (
+            <span className="text-warning text-sm">{note.trim() ? t('common.restored', { action: t('check.saveFilter') }) : t('check.restoredNoNote')}</span>
+          ) : stale && !draft.dirty ? (
+            <span className="text-warning text-sm">{t('check.staleHint')}</span>
+          ) : (
+            !saved &&
+            result && <span className="text-warning text-sm">{note.trim() ? t('check.notSaved') : t('check.needNote')}</span>
+          )}
           <Button
             size="sm"
             variant={saved ? 'outline' : 'primary'}
@@ -174,17 +188,26 @@ function FilterCard({
 export function StageFilters({ doc, user, editable }: StageProps) {
   const { t } = useTranslation();
   const saver = useSaver();
+  const toast = useToast();
   const hints = useMemo(() => buildHints(doc.brief, doc.text), [doc.brief, doc.text]);
   const canCheck = editable && doc.status === 'checking';
   const done = doc.filters.filter((f) => filterIsCurrent(f, doc.text) && f.result === 'pass').length;
+  const staleCount = doc.filters.filter((f) => f.result !== null && !filterIsCurrent(f, doc.text)).length;
 
+  // «Ақау бар» сразу заводит строку в журнале түзету (этап 4), если по этой сүзгі открытой ещё нет
   const saveFilter = (index: number, result: 'pass' | 'fail', note: string) =>
     saver.run(async () => {
+      const code = FILTER_CODES[index]!;
       const filters = doc.filters.map((f, i) =>
         i === index ? { result, note, by: user.uid, byName: user.name, at: new Date().toISOString(), textHash: textHash(doc.text) } : f,
       );
-      await saveWork(doc.id, { filters });
-      await addEvent(doc.id, user, 'filter', { code: FILTER_CODES[index], result });
+      const issue = result === 'fail' && !doc.issues.some((x) => x.filter === code && !x.resolved) ? newIssue(code, note) : null;
+      await saveWork(doc.id, issue ? { filters, issues: [...doc.issues, issue] } : { filters });
+      await addEvent(doc.id, user, 'filter', { code, result });
+      if (issue) {
+        await addEvent(doc.id, user, 'issueAdd', { filter: issue.filter, severity: issue.severity });
+        toast.info(t('check.issueLogged', { code }));
+      }
     });
 
   const addIssue = (hint: Hint) =>
@@ -199,6 +222,7 @@ export function StageFilters({ doc, user, editable }: StageProps) {
       <h2>{t('check.title')}</h2>
       <p className="stage-subtitle">{t('check.subtitle')}</p>
       {doc.status === 'draft' && <div className="notice notice-info">{t('check.notYet')}</div>}
+      {staleCount > 0 && doc.status === 'checking' && <div className="notice notice-warning">{t('check.staleNotice', { count: staleCount })}</div>}
 
       <div className="check-layout">
         <div className="check-text">
@@ -240,6 +264,9 @@ function IssueRow({ issue, editable, onChange, onDelete, draftKey }: { issue: Is
   const [draft, setDraft] = [form.value, form.set];
   const dirty = form.dirty;
   const complete = !!draft.before.trim() && !!draft.after.trim() && !!draft.source.trim();
+  // «Түзетілді» без источника не закрывается (01, §3) — но флажок не «мёртвый»: подсвечиваем, что дописать
+  const [showMissing, setShowMissing] = useState(false);
+  const missing = (v: string) => (showMissing && !v.trim() ? ' input-missing' : '');
 
   if (!editable) {
     return (
@@ -275,14 +302,14 @@ function IssueRow({ issue, editable, onChange, onDelete, draftKey }: { issue: Is
         </select>
       </td>
       <td>
-        <textarea className="form-input form-input-sm" rows={2} value={draft.before} onChange={(e) => setDraft({ ...draft, before: e.target.value })} aria-label={t('fixes.before')} />
+        <textarea className={`form-input form-input-sm${missing(draft.before)}`} rows={2} value={draft.before} onChange={(e) => setDraft({ ...draft, before: e.target.value })} aria-label={t('fixes.before')} />
       </td>
       <td>
-        <textarea className="form-input form-input-sm" rows={2} value={draft.after} onChange={(e) => setDraft({ ...draft, after: e.target.value })} aria-label={t('fixes.after')} />
+        <textarea className={`form-input form-input-sm${missing(draft.after)}`} rows={2} value={draft.after} onChange={(e) => setDraft({ ...draft, after: e.target.value })} aria-label={t('fixes.after')} />
       </td>
       <td>
         <textarea
-          className="form-input form-input-sm"
+          className={`form-input form-input-sm${missing(draft.source)}`}
           rows={2}
           value={draft.source}
           placeholder={t('fixes.sourceHint')}
@@ -291,8 +318,13 @@ function IssueRow({ issue, editable, onChange, onDelete, draftKey }: { issue: Is
         />
       </td>
       <td className="issue-actions">
-        <label className="check-row" title={complete ? '' : t('fixes.fillAll')}>
-          <input type="checkbox" checked={draft.resolved} disabled={!complete} onChange={(e) => {
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={draft.resolved}
+            onChange={(e) => {
+              if (e.target.checked && !complete) return setShowMissing(true);
+              setShowMissing(false);
               const next = { ...draft, resolved: e.target.checked };
               setDraft(next);
               onChange(next);
@@ -300,6 +332,11 @@ function IssueRow({ issue, editable, onChange, onDelete, draftKey }: { issue: Is
           />
           <span className="text-sm">{t('fixes.resolved')}</span>
         </label>
+        {showMissing && !complete && (
+          <span className="text-xs issue-missing" role="alert">
+            {t('fixes.fillAll')}
+          </span>
+        )}
         {dirty && (
           <Button size="sm" variant="secondary" onClick={() => onChange(draft)}>
             {t('common.save')}
@@ -327,6 +364,14 @@ export function StageFixes({ doc, user, editable }: StageProps) {
     });
 
   const toast = useToast();
+  const unlogged = failedWithoutIssue(doc);
+  const failed = FILTER_CODES.filter((code, i) => doc.filters[i]?.result === 'fail' && filterIsCurrent(doc.filters[i]!, doc.text));
+  const logFailed = () =>
+    void updateIssues(
+      [...doc.issues, ...unlogged.map((code) => newIssue(code, doc.filters[FILTER_CODES.indexOf(code)]!.note))],
+      'issueAdd',
+      { filter: unlogged.join(', ') },
+    );
   const submit = () => {
     if (hasUnsaved()) return toast.warning(t('common.saveFirst'));
     return saver.run(() => changeStatus({ docId: doc.id, action: 'submit' }), t('fixes.submitted'));
@@ -388,7 +433,15 @@ export function StageFixes({ doc, user, editable }: StageProps) {
 
       {doc.status === 'checking' && (
         <>
-          <Blockers blockers={blockers} stage="fixes" />
+          {canFix && unlogged.length > 0 && (
+            <div className="notice notice-danger" role="status">
+              <span>{t('fixes.unlogged', { codes: unlogged.map((c) => `${c} — ${t(`filters.${c}.name`)}`).join(', ') })}</span>
+              <Button size="sm" variant="outline" icon={<ListPlus size={16} />} onClick={logFailed}>
+                {t('fixes.logFailed')}
+              </Button>
+            </div>
+          )}
+          <Blockers blockers={blockers} stage="fixes" failed={failed.map((c) => `${c} — ${t(`filters.${c}.name`)}`)} />
           {editable && (
             <div className="stage-actions">
               <Button icon={<Send size={18} />} disabled={blockers.length > 0} isLoading={saver.busy} onClick={() => void submit()}>

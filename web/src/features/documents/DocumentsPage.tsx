@@ -35,16 +35,16 @@ export function useCreateSample() {
 export function DocumentTable({ docs }: { docs: Doc[] }) {
   const { t } = useTranslation();
   return (
-    <div className="table-wrap">
+    <div className="table-wrap doc-table">
       <table className="table">
         <thead>
           <tr>
             <th>{t('docs.code')}</th>
             <th>{t('docs.name')}</th>
-            <th className="hide-on-mobile">{t('docs.type')}</th>
-            <th className="hide-on-mobile">{t('docs.mode')}</th>
+            <th className="hide-on-mobile col-opt">{t('docs.type')}</th>
+            <th className="hide-on-mobile col-opt">{t('docs.mode')}</th>
             <th>{t('docs.status')}</th>
-            <th className="hide-on-mobile">{t('docs.updated')}</th>
+            <th className="hide-on-mobile col-opt">{t('docs.updated')}</th>
           </tr>
         </thead>
         <tbody>
@@ -56,13 +56,17 @@ export function DocumentTable({ docs }: { docs: Doc[] }) {
                   {d.title}
                 </Link>
                 {d.qCode && <span className="muted"> · {d.qCode}</span>}
+                {/* Когда колонки «Түрі / Режим» скрыты (узкое место) — тип и режим под названием */}
+                <span className="col-opt-inline muted text-sm">
+                  {t(`docType.${d.type}`)} · {t(`mode.${d.mode}Short`)}
+                </span>
               </td>
-              <td className="hide-on-mobile">{t(`docType.${d.type}`)}</td>
-              <td className="hide-on-mobile">{t(`mode.${d.mode}Short`)}</td>
+              <td className="hide-on-mobile col-opt">{t(`docType.${d.type}`)}</td>
+              <td className="hide-on-mobile col-opt">{t(`mode.${d.mode}Short`)}</td>
               <td>
                 <StatusPill status={d.status} />
               </td>
-              <td className="hide-on-mobile muted">{formatDateTime(d.updatedAt, 'kk')}</td>
+              <td className="hide-on-mobile col-opt muted">{formatDateTime(d.updatedAt, 'kk')}</td>
             </tr>
           ))}
         </tbody>

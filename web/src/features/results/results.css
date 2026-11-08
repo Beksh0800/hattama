@@ -45,8 +45,54 @@
   font-size: 16px;
 }
 
+/* Форма ручного ввода: единая сетка, одинаковая высота полей, подписи прижаты к полям */
+.manual-form {
+  gap: 16px;
+}
+
+.manual-form .form-input {
+  height: 44px;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+}
+
+.manual-form .form-row-full {
+  grid-column: 1 / -1;
+}
+
 .manual-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+/* пятый этап один в последней строке — на всю ширину, а не «висит» в углу */
+.manual-grid > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.manual-counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.manual-count {
+  display: flex;
+  align-items: center;
   gap: 8px;
+}
+
+.manual-count .form-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+@media (max-width: 380px) {
+  .manual-counts {
+    grid-template-columns: 1fr;
+  }
 }

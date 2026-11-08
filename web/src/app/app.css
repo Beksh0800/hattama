@@ -172,6 +172,65 @@
   min-width: 70px;
 }
 
+/* Таблица документов подстраивается под ширину своего блока, а не экрана:
+   на главной она стоит в узкой колонке — лишние колонки прячем, тип и режим пишем под названием */
+.doc-table {
+  container-type: inline-size;
+}
+.col-opt-inline {
+  display: none;
+}
+@container (max-width: 760px) {
+  .col-opt {
+    display: none;
+  }
+  .col-opt-inline {
+    display: block;
+  }
+}
+
+/* Совсем узко (телефон, узкая колонка): строка таблицы становится карточкой —
+   код и статус сверху, название с типом ниже; прокручивать вбок не нужно */
+@container (max-width: 520px) {
+  .doc-table table,
+  .doc-table tbody {
+    display: block;
+  }
+  .doc-table thead {
+    display: none;
+  }
+  .doc-table tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 10px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .doc-table td {
+    border: 0;
+    padding: 0;
+  }
+  .doc-table td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  .doc-table td:nth-child(5) {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .doc-table td:nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Горизонтальную прокрутку таблиц видно: полоса не тоньше обычной */
+.table-wrap {
+  scrollbar-width: auto;
+}
+
 /* ——— Плитки ——— */
 
 .tiles {

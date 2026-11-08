@@ -154,9 +154,11 @@ export function forwardBlockers(doc: Pick<DocData, 'risk' | 'dataConfirmed' | 't
 export const canForward = (doc: Parameters<typeof forwardBlockers>[0]) => forwardBlockers(doc).length === 0;
 
 // Изменение текста сбрасывает F1–F6: проверять надо то, что пойдёт на подпись
+// Правка текста: F1–F6 не стираются, а устаревают (textHash не совпадает → filterIsCurrent = false).
+// Человек проверяет каждую заново по новому тексту и подтверждает «Белгілеу»; прежний дәлел остаётся как подсказка.
 export function reviseText<T extends Pick<DocData, 'text' | 'filters'>>(doc: T, text: string): T {
   if (text === doc.text) return doc;
-  return { ...doc, text, filters: freshFilters() };
+  return { ...doc, text };
 }
 
 export function totalMinutes(minutes: Minutes): number | null {

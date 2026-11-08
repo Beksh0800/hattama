@@ -34,7 +34,7 @@ const BLOCKER_STAGE: Record<Blocker, string> = {
   placeholderLeft: 'fixes',
 };
 
-export function Blockers({ blockers, stage }: { blockers: Blocker[]; stage?: string }) {
+export function Blockers({ blockers, stage, failed = [] }: { blockers: Blocker[]; stage?: string; failed?: string[] }) {
   const { t } = useTranslation();
   const [, setParams] = useSearchParams();
   if (!blockers.length) return null;
@@ -51,6 +51,7 @@ export function Blockers({ blockers, stage }: { blockers: Blocker[]; stage?: str
           {blockers.map((b) => (
             <li key={b}>
               {t(`blockers.${b}`)}
+              {b === 'filterFailed' && failed.length > 0 && <strong> ({failed.join(', ')})</strong>}
               {BLOCKER_STAGE[b] !== stage && (
                 <>
                   {' '}

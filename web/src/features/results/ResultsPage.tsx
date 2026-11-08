@@ -54,7 +54,7 @@ function ManualModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title={t('results.manualTitle')} onClose={onClose}>
-      <form className="form" onSubmit={(e) => void submit(e)}>
+      <form className="form manual-form" onSubmit={(e) => void submit(e)}>
         <div className="form-row">
           <div className="form-group">
             <label className="form-label">{t('limit.qCode')}</label>
@@ -74,7 +74,7 @@ function ManualModal({ onClose }: { onClose: () => void }) {
               ))}
             </select>
           </div>
-          <div className="form-group">
+          <div className="form-group form-row-full">
             <label className="form-label">{t('limit.mode')}</label>
             <select className="form-input" value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
               <option value="traditional">{t('mode.traditionalShort')}</option>
@@ -99,9 +99,9 @@ function ManualModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <span className="form-label">{t('decision.remaining')}</span>
-        <div className="counts-row">
+        <div className="manual-counts">
           {(['C', 'M', 'm'] as const).map((s, i) => (
-            <label key={s} className="count-field">
+            <label key={s} className="manual-count">
               <span className={`sev sev-${s}`}>{s}</span>
               <input type="number" min={0} className="form-input" value={counts[i]} onChange={(e) => setCounts(counts.map((v, n) => (n === i ? e.target.value : v)))} />
             </label>

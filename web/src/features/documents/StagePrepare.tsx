@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Ban, FileWarning, ShieldAlert, Sparkles } from 'lucide-react';
-import { briefIsFilled, DOC_TYPES, reviseText, type Brief, type DocType, type Mode, type Risk } from '@shared/document';
+import { briefIsFilled, DOC_TYPES, filterIsCurrent, reviseText, type Brief, type DocType, type Mode, type Risk } from '@shared/document';
 import { findPii, type PiiFinding } from '@shared/pii';
 import Button from '../../shared/ui/Button';
 import Modal from '../../shared/ui/Modal';
@@ -40,10 +40,11 @@ export function useSaver() {
 }
 
 // Подпись у кнопки «Сақтау»: есть несохранённые правки / правки восстановлены после перезагрузки
-export function UnsavedNote({ dirty, restored }: { dirty: boolean; restored?: boolean }) {
+// action — подпись той кнопки, что стоит рядом, чтобы подсказка не отсылала к несуществующей «Сақтау»
+export function UnsavedNote({ dirty, restored, action }: { dirty: boolean; restored?: boolean; action?: string }) {
   const { t } = useTranslation();
   if (!dirty) return null;
-  return <span className={restored ? 'text-warning text-sm' : 'muted'}>{t(restored ? 'common.restored' : 'common.unsaved')}</span>;
+  return <span className={restored ? 'text-warning text-sm' : 'muted'}>{restored ? t('common.restored', { action: action ?? t('common.save') }) : t('common.unsaved')}</span>;
 }
 
 // ——— 0. Шектеу ———
@@ -277,7 +278,7 @@ export function TextEditor({ doc, user, editable }: StageProps) {
   const draft = useDraft(editable ? `${user.uid}:${doc.id}:text` : null, doc.text);
   const [text, setText] = [draft.value, draft.set];
   const dirty = draft.dirty;
-  const anyChecked = doc.filters.some((f) => f.result !== null);
+  const anyChecked = doc.filters.some((f) => filterIsCurrent(f, doc.text));
 
   const save = () =>
     saver.run(async () => {
@@ -294,7 +295,7 @@ export function TextEditor({ doc, user, editable }: StageProps) {
       <textarea id="doc-text" className="form-input doc-text" rows={14} value={text} readOnly={!editable} onChange={(e) => setText(e.target.value)} />
       {editable && (
         <div className="stage-actions">
-          <UnsavedNote dirty={dirty} restored={draft.restored} />
+          <UnsavedNote dirty={dirty} restored={draft.restored} action={t('draft.saveText')} />
           {dirty && anyChecked && <span className="text-warning text-sm">{t('draft.resetWarning')}</span>}
           <Button variant="secondary" onClick={() => void save()} disabled={!dirty} isLoading={saver.busy}>
             {t('draft.saveText')}
@@ -314,7 +315,7 @@ export function StageDraft({ doc, user, editable }: StageProps) {
   const [warn, setWarn] = useState<Pick<PiiFinding, 'kind' | 'match'>[] | null>(null);
 
   const aiReady = doc.mode === 'protocol' && doc.risk !== 'red' && doc.dataConfirmed && briefIsFilled(doc.brief);
-  const verified = doc.status !== 'draft' && doc.filters.every((f) => f.result === 'pass');
+  const verified = doc.status !== 'draft' && doc.filters.every((f) => filterIsCurrent(f, doc.text) && f.result === 'pass');
 
   const generate = async (acknowledgeWarnings = false) => {
     if (doc.text.trim() && !acknowledgeWarnings && !window.confirm(t('draft.replaceConfirm'))) return;

@@ -627,3 +627,14 @@
   gap: 4px;
   font-weight: 600;
 }
+
+/* Ошибку нельзя закрыть без фрагмента, исправления и источника — пустые поля подсвечиваем */
+.input-missing {
+  border-color: var(--color-error) !important;
+  background: var(--color-error-bg);
+}
+
+.issue-missing {
+  color: var(--color-error);
+  max-width: 140px;
+}

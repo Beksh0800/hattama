@@ -76,10 +76,11 @@ describe('допуск к утверждению', () => {
     expect(forwardBlockers(doc({ text, filters: passed(text) }))).toEqual(['placeholderLeft']);
   });
 
-  it('правка текста сбрасывает F1–F6', () => {
+  it('после правки текста F1–F6 устаревают и не засчитываются, пока их не подтвердят заново', () => {
     const d = doc();
-    const revised = reviseText(d, d.text + ' ');
-    expect(revised.filters.every((f) => f.result === null)).toBe(true);
+    const revised = reviseText(d, d.text + ' Қосымша сөйлем.');
+    expect(revised.filters.map((f) => f.result)).toEqual(d.filters.map((f) => f.result));
+    expect(forwardBlockers(revised)).toContain('filtersIncomplete');
     expect(reviseText(d, d.text)).toBe(d);
   });
 });
