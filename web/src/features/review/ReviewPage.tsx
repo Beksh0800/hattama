@@ -1,4 +1,4 @@
-// Екі сарапшының соқыр бағасы (материал 01, §9): кодталған мәтін → екі тәуелсіз баға → келіспеушілікте үшінші талқылау.
+// Кодталған мәтінді екі сарапшының бағалауы (материал 01, §9): кодталған мәтін → екі тәуелсіз баға → келіспеушілікте үшінші талқылау.
 // Сарапшы режимді, авторды және әріптесінің бағасын көрмейді (firestore.rules → blind, blindKeys).
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -84,7 +84,7 @@ function CountsInputs({ value, onChange }: { value: string[]; onChange: (v: stri
       {SEVERITIES.map((s, i) => (
         <div className="form-group" key={s}>
           <label className="form-label" htmlFor={`cnt-${s}`}>
-            {s} — {t(`severity.${s}`)}
+            {t(`severity.${s}`)}
           </label>
           <input
             id={`cnt-${s}`}
