@@ -21,3 +21,33 @@ _archive_v0/
 docs/
 
 *.tsbuildinfo
+
+# --- added by archive script ---
+.pnp*
+venv/
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.gradle/
+.next/
+.nuxt/
+.cache/
+.parcel-cache/
+.pytest_cache/
+coverage/
+.expo/
+Pods/
+*.apk
+*.aab
+.env.*
+!.env.example
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
